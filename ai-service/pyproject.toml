@@ -1,0 +1,83 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "studyguide-ai-service"
+version = "0.1.0"
+description = "Python FastAPI service for LangGraph/LangChain agents in StudyGuide AI"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.109.0",
+    "uvicorn[standard]==0.27.0",
+    "pydantic==2.5.3",
+    "pydantic-settings==2.1.0",
+    "langchain==0.1.12",
+    "langchain-core==0.1.52",
+    "langchain-community==0.0.19",
+    "langgraph==0.0.20",
+    "langchain-openai==0.0.8",
+    "langchain-anthropic==0.1.7",
+    "qdrant-client==1.9.1",
+    "sentence-transformers==2.2.2",
+    "torch==2.2.0",
+    "transformers==4.37.0",
+    "numpy==1.26.0",
+    "scikit-learn==1.3.0",
+    "pymupdf==1.23.12",
+    "pdfplumber==0.10.3",
+    "python-docx==1.1.0",
+    "pylatexenc==2.10",
+    "markdown==3.5.1",
+    "beautifulsoup4==4.12.0",
+    "playwright==1.40.0",
+    "httpx==0.26.0",
+    "aiofiles==23.2.0",
+    "python-multipart==0.0.6",
+    "python-jose[cryptography]==3.3.0",
+    "passlib[bcrypt]==1.7.4",
+    "python-dotenv==1.0.0",
+    "structlog==24.1.0",
+    "prometheus-client==0.19.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==7.4.0",
+    "pytest-asyncio==0.23.0",
+    "pytest-cov==4.1.0",
+    "mypy==1.8.0",
+    "types-requests==2.31.0",
+    "ruff==0.2.0",
+    "black==23.12.0",
+    "isort==5.13.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+strict = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+select = ["E", "F", "I", "W", "UP", "B", "C4", "PTH"]
+ignore = ["E501", "B008"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]

@@ -1,0 +1,59 @@
+import axios from 'axios'
+
+const isDev = import.meta.env.DEV
+
+const api = axios.create({
+  baseURL: isDev ? '/api' : (import.meta.env.VITE_API_URL || 'https://api.studyguide.ai'),
+  timeout: 30000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+// Request interceptor for auth
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  (error) => Promise.reject(error)
+)
+
+// Response interceptor for error handling
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token')
+      delete api.defaults.headers.common['Authorization']
+      window.location.href = '/login'
+    }
+    return Promise.reject(error)
+  }
+)
+
+// AI Service API (Python FastAPI)
+const aiApi = axios.create({
+  baseURL: isDev ? '/ai-api' : (import.meta.env.VITE_AI_API_URL || 'https://ai.studyguide.ai/api/v1'),
+  timeout: 120000, // Longer timeout for AI operations
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+aiApi.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  (error) => Promise.reject(error)
+)
+
+export { api, aiApi }
+export default api
