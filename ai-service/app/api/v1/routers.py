@@ -1,55 +1,23 @@
-"""API v1 Router - aggregates all endpoint routers"""
+"""API v1 router that aggregates service endpoints."""
+
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
-    ingestion,
-    retrieval,
     agents,
     graphs,
+    ingestion,
     mastery,
+    retrieval,
     verification,
 )
 
 api_router = APIRouter()
 
-# Ingestion endpoints
+api_router.include_router(ingestion.router, prefix="/ingestion", tags=["Ingestion"])
+api_router.include_router(retrieval.router, prefix="/retrieval", tags=["Retrieval"])
+api_router.include_router(agents.router, prefix="/agents", tags=["Agents"])
+api_router.include_router(graphs.router, prefix="/graphs", tags=["Graphs"])
+api_router.include_router(mastery.router, prefix="/mastery", tags=["Mastery"])
 api_router.include_router(
-    ingestion.router,
-    prefix="/ingestion",
-    tags=["Ingestion"],
-)
-
-# Retrieval endpoints
-api_router.include_router(
-    retrieval.router,
-    prefix="/retrieval",
-    tags=["Retrieval"],
-)
-
-# Agent endpoints
-api_router.include_router(
-    agents.router,
-    prefix="/agents",
-    tags=["Agents"],
-)
-
-# Graph endpoints
-api_router.include_router(
-    graphs.router,
-    prefix="/graphs",
-    tags=["Graphs"],
-)
-
-# Mastery endpoints
-api_router.include_router(
-    mastery.router,
-    prefix="/mastery",
-    tags=["Mastery"],
-)
-
-# Verification endpoints
-api_router.include_router(
-    verification.router,
-    prefix="/verification",
-    tags=["Verification"],
+    verification.router, prefix="/verification", tags=["Verification"]
 )
