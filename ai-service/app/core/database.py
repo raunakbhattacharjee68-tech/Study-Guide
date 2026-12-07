@@ -16,7 +16,7 @@ _mongodb_client: AsyncIOMotorClient | None = None
 _redis_client: redis.Redis | None = None
 
 
-async def init_qdrant() -> QdrantClient:
+async def init_qdrant() -> QdrantClient | None:
     """Initialize Qdrant Cloud client and create collections with dense + sparse vectors"""
     global _qdrant_client, _async_qdrant_client
 
@@ -68,7 +68,7 @@ async def init_qdrant() -> QdrantClient:
     return _qdrant_client
 
 
-async def init_mongodb() -> AsyncIOMotorClient:
+async def init_mongodb() -> AsyncIOMotorClient | None:
     """Initialize MongoDB Atlas connection"""
     global _mongodb_client
 
@@ -105,7 +105,8 @@ async def init_redis() -> redis.Redis | None:
 
     try:
         _redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-        await _redis_client.ping()
+        if _redis_client is not None:
+            await _redis_client.ping()
         logger.info("Redis/Upstash connected")
         return _redis_client
     except Exception as e:
