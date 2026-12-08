@@ -1,101 +1,92 @@
-"""Configuration settings for Python AI Service"""
+"""Settings for the Tutor Agent service."""
 from functools import lru_cache
-from pydantic_settings import BaseSettings
-from pydantic import Field
-from typing import List, Optional
+from typing import List
+
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    # Environment
-    ENVIRONMENT: str = Field(default="development", alias="ENVIRONMENT")
+    ENVIRONMENT: str = "development"
 
-    # API
     API_V1_PREFIX: str = "/api/v1"
     ALLOWED_ORIGINS: List[str] = Field(
-        default=["http://localhost:3000", "http://localhost:4000"],
-        alias="ALLOWED_ORIGINS"
+        default=["http://localhost:3000", "http://localhost:4000"]
     )
-    ALLOWED_HOSTS: List[str] = Field(
-        default=["localhost", "127.0.0.1"],
-        alias="ALLOWED_HOSTS"
+    ALLOWED_HOSTS: List[str] = Field(default=["localhost", "127.0.0.1"])
+
+    MONGODB_URI: str = ""
+    REDIS_URL: str = ""
+    QDRANT_URL: str = ""
+    QDRANT_API_KEY: str = ""
+    QDRANT_COLLECTION: str = Field(
+        default="porashona-guide",
+        validation_alias=AliasChoices("QDRANT_COLLECTION", "QDRANT_COLLECTION_NAME"),
     )
 
-    # Database (Cloud)
-    MONGODB_URI: str = Field(default="", alias="MONGODB_URI")  # MongoDB Atlas
-    REDIS_URL: str = Field(default="", alias="REDIS_URL")  # Upstash/Redis Cloud
-    QDRANT_URL: str = Field(default="", alias="QDRANT_URL")  # Qdrant Cloud
-    QDRANT_API_KEY: str = Field(default="", alias="QDRANT_API_KEY")
+    OPENAI_API_KEY: str = ""
+    ANTHROPIC_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    LLM_MODEL: str = "gpt-4o-mini"
+    FRONTIER_MODEL: str = "claude-3-5-sonnet-20241022"
+    FAST_MODEL: str = "claude-3-5-haiku-20241022"
+    LLM_TEMPERATURE: float = 0.1
 
-    # LLM Providers
-    OPENAI_API_KEY: str = Field(default="", alias="OPENAI_API_KEY")
-    ANTHROPIC_API_KEY: str = Field(default="", alias="ANTHROPIC_API_KEY")
+    EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    RERANKER_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
-    # Model Selection (Frontier for reasoning, Fast for routing/verification)
-    FRONTIER_MODEL: str = Field(default="claude-3-5-sonnet-20241022", alias="FRONTIER_MODEL")
-    FAST_MODEL: str = Field(default="claude-3-5-haiku-20241022", alias="FAST_MODEL")
-    EMBEDDING_MODEL: str = Field(
-        default="sentence-transformers/all-MiniLM-L6-v2",
-        alias="EMBEDDING_MODEL"
-    )
-    RERANKER_MODEL: str = Field(
-        default="cross-encoder/ms-marco-MiniLM-L-6-v2",
-        alias="RERANKER_MODEL"
-    )
-    LLM_TEMPERATURE: float = Field(default=0.1, alias="LLM_TEMPERATURE")
+    CHUNK_SIZE: int = 1000
+    CHUNK_OVERLAP: int = 200
+    CHUNK_TOKENS: int = 500
+    MAX_FILE_SIZE: int = 50 * 1024 * 1024
 
-    # Ingestion
-    CHUNK_SIZE: int = Field(default=1000, alias="CHUNK_SIZE")
-    CHUNK_OVERLAP: int = Field(default=200, alias="CHUNK_OVERLAP")
-    MAX_FILE_SIZE: int = Field(default=50 * 1024 * 1024, alias="MAX_FILE_SIZE")  # 50MB
+    DENSE_TOP_K: int = 10
+    SPARSE_TOP_K: int = 10
+    RERANK_TOP_K: int = 5
+    HYBRID_ALPHA: float = 0.5
+    RETRIEVAL_CONFIDENCE_THRESHOLD: float = 0.65
 
-    # Retrieval
-    DENSE_TOP_K: int = Field(default=10, alias="DENSE_TOP_K")
-    SPARSE_TOP_K: int = Field(default=10, alias="SPARSE_TOP_K")
-    RERANK_TOP_K: int = Field(default=5, alias="RERANK_TOP_K")
-    HYBRID_ALPHA: float = Field(default=0.5, alias="HYBRID_ALPHA")
-    RETRIEVAL_CONFIDENCE_THRESHOLD: float = Field(default=0.65, alias="RETRIEVAL_CONFIDENCE_THRESHOLD")
+    VERIFICATION_THRESHOLD: float = 0.85
+    CITATION_REQUIRED: bool = True
 
-    # Verification
-    VERIFICATION_THRESHOLD: float = Field(default=0.85, alias="VERIFICATION_THRESHOLD")
-    CITATION_REQUIRED: bool = Field(default=True, alias="CITATION_REQUIRED")
+    MASTERY_DECAY_RATE: float = 0.05
+    PREREQUISITE_BOOST_FACTOR: float = 1.5
+    WEAKNESS_THRESHOLD: float = 0.6
+    PYQ_ALPHA: float = 0.3
 
-    # Mastery & PYQ Ranking
-    MASTERY_DECAY_RATE: float = Field(default=0.05, alias="MASTERY_DECAY_RATE")
-    PREREQUISITE_BOOST_FACTOR: float = Field(default=1.5, alias="PREREQUISITE_BOOST_FACTOR")
-    WEAKNESS_THRESHOLD: float = Field(default=0.6, alias="WEAKNESS_THRESHOLD")
-    PYQ_ALPHA: float = Field(default=0.3, alias="PYQ_ALPHA")  # Prerequisite boost weight
+    TAVILY_API_KEY: str = ""
+    JINA_API_KEY: str = ""
+    TAVILY_MAX_RESULTS: int = 5
+    JINA_TIMEOUT: int = 10
 
-    # Hybrid Web Layer (95% API / 5% Browser)
-    # Fast Path: Tavily + Jina Reader
-    TAVILY_API_KEY: str = Field(default="", alias="TAVILY_API_KEY")
-    JINA_API_KEY: str = Field(default="", alias="JINA_API_KEY")
-    TAVILY_MAX_RESULTS: int = Field(default=5, alias="TAVILY_MAX_RESULTS")
-    JINA_TIMEOUT: int = Field(default=10, alias="JINA_TIMEOUT")
-
-    # Deep Path: Playwright + Browserless.io (CDP)
-    BROWSERLESS_TOKEN: str = Field(default="", alias="BROWSERLESS_TOKEN")
-    BROWSERLESS_WS_URL: str = Field(
-        default="wss://chrome.browserless.io",
-        alias="BROWSERLESS_WS_URL"
-    )
-    PLAYWRIGHT_TIMEOUT: int = Field(default=30000, alias="PLAYWRIGHT_TIMEOUT")
+    BROWSERLESS_TOKEN: str = ""
+    BROWSERLESS_WS_URL: str = "wss://chrome.browserless.io"
+    PLAYWRIGHT_TIMEOUT: int = 30000
     DYNAMIC_SCRAPE_WHITELIST: List[str] = Field(
-        default=["leetcode.com", "codeforces.com", "geeksforgeeks.org", "hackerrank.com"],
-        alias="DYNAMIC_SCRAPE_WHITELIST"
+        default=["leetcode.com", "codeforces.com", "geeksforgeeks.org", "hackerrank.com"]
     )
 
-    # Background Jobs
-    WORKER_CONCURRENCY: int = Field(default=4, alias="WORKER_CONCURRENCY")
-    JOB_TIMEOUT: int = Field(default=300, alias="JOB_TIMEOUT")
+    WORKER_CONCURRENCY: int = 4
+    JOB_TIMEOUT: int = 300
+    MAX_GRAPH_HOPS: int = 25
+    GRAPH_RECURSION_LIMIT: int = 50
 
-    # Circuit Breaker for LangGraph
-    MAX_GRAPH_HOPS: int = Field(default=25, alias="MAX_GRAPH_HOPS")
-    GRAPH_RECURSION_LIMIT: int = Field(default=50, alias="GRAPH_RECURSION_LIMIT")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        case_sensitive = True
+    @property
+    def reranker_model_name(self) -> str:
+        """Map short names that are not CrossEncoder repos to the spec model."""
+        aliases = {
+            "msmarco-MiniLM-L-6-v3": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+            "ms-marco-MiniLM-L-6-v2": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        }
+        return aliases.get(self.RERANKER_MODEL, self.RERANKER_MODEL)
 
 
 @lru_cache
