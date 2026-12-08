@@ -1,8 +1,8 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { Course } from '@models/Course'
-import { authMiddleware } from '@middleware/auth'
-import { validate } from '@middleware/validate'
+import { Course } from '../models/Course.js'
+import { authMiddleware } from '../middleware/auth.js'
+import { validate } from '../middleware/validate.js'
 
 const router = Router()
 

@@ -1,9 +1,9 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import multer from 'multer'
-import { Document } from '@models/Document'
-import { authMiddleware } from '@middleware/auth'
-import { validate } from '@middleware/validate'
+import { Document } from '../models/Document.js'
+import { authMiddleware } from '../middleware/auth.js'
+import { validate } from '../middleware/validate.js'
 
 const router = Router()
 
@@ -43,7 +43,7 @@ router.post(
   upload.array('files', 10),
   async (req, res, next) => {
     try {
-      const files = req.files as Express.Multer.File[]
+      const files = req.files
       const { courseId, type = 'notes' } = req.body
 
       if (!files || files.length === 0) {
@@ -81,7 +81,7 @@ router.post(
 router.get('/', authMiddleware, validate(documentQuerySchema), async (req, res, next) => {
   try {
     const { courseId, type, page, limit } = req.query
-    const query: any = { userId: req.userId }
+    const query = { userId: req.userId }
     if (courseId) query.courseId = courseId
     if (type) query.type = type
 

@@ -93,8 +93,14 @@ Runs **100% without Docker** using lightweight native processes and free cloud t
 ```bash
 git clone <repo> && cd Study-Guide
 
-# Install all workspaces
+# Install the root task runner
 npm install
+
+# Install each JavaScript app independently
+cd client && npm install && cd ..
+cd server && npm install && cd ..
+
+# Install the AI service
 cd ai-service && pip install -r requirements.txt && cd ..
 ```
 
@@ -103,6 +109,8 @@ cd ai-service && pip install -r requirements.txt && cd ..
 cp .env.local.example .env.local
 # Edit .env.local with your API keys (at minimum ANTHROPIC_API_KEY)
 ```
+
+To enable Google sign-in, create a Google OAuth web client ID and add `http://localhost:3000` as an authorized JavaScript origin. Set the same client ID for `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` in the root `.env.local`. If you keep separate env files, put `VITE_GOOGLE_CLIENT_ID` in `client/.env` and `GOOGLE_CLIENT_ID` in `server/.env`; the IDs must match. Add your production frontend origin to the Google client as well. The server verifies Google ID tokens, so no client secret is exposed to the browser.
 
 ### 3. Start Services (3 terminals)
 
@@ -115,7 +123,7 @@ cd client && npm run dev
 **Terminal 2 — API Gateway:**
 ```bash
 cd server && npm run dev
-# → http://localhost:4000
+# → http://localhost:<PORT> (4000 by default; set in server/.env)
 ```
 
 **Terminal 3 — AI Service:**
@@ -125,6 +133,8 @@ cd ai-service && uvicorn app.main:app --reload --port 8000
 ```
 
 ### 4. (Optional) Local Databases
+The API requires MongoDB to start. Start a local MongoDB instance or set `MONGODB_URI` to your MongoDB Atlas connection string; Redis and Qdrant are optional for Google login.
+
 ```bash
 docker run -d -p 27017:27017 --name mongodb mongo:7
 docker run -d -p 6333:6333 -p 6334:6334 --name qdrant qdrant/qdrant:v1.9.0

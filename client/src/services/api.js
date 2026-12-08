@@ -26,7 +26,11 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    if (error.response?.status === 401) {
+    const requestUrl = error.config?.url || ''
+    const isAuthSubmission = ['/auth/login', '/auth/register', '/auth/google']
+      .some((path) => requestUrl.endsWith(path))
+
+    if (error.response?.status === 401 && !isAuthSubmission) {
       localStorage.removeItem('token')
       delete api.defaults.headers.common['Authorization']
       window.location.href = '/login'

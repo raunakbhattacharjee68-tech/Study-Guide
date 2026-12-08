@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import GoogleSignInButton from '../../components/auth/GoogleSignInButton'
 import { BookOpen, Mail, Lock, AlertCircle } from 'lucide-react'
 import clsx from 'clsx'
 
@@ -19,7 +20,7 @@ export default function Login() {
 
     try {
       await login(email, password)
-      navigate('/dashboard')
+      navigate('/app')
     } catch (err) {
       setError(err.response?.data?.error || 'Login failed. Please try again.')
     } finally {
@@ -45,6 +46,13 @@ export default function Login() {
 
         {/* Form */}
         <div className="bg-white dark:bg-secondary-800 rounded-2xl shadow-sm border border-secondary-200 dark:border-secondary-700 p-8">
+          <GoogleSignInButton text="signin_with" />
+          <div className="my-5 flex items-center gap-3 text-xs text-secondary-400">
+            <span className="h-px flex-1 bg-secondary-200 dark:bg-secondary-700" />
+            or continue with email
+            <span className="h-px flex-1 bg-secondary-200 dark:bg-secondary-700" />
+          </div>
+
           {error && (
             <div className="mb-6 flex items-center gap-2 p-3 bg-danger-50 dark:bg-danger-900/30 border border-danger-200 dark:border-danger-800 rounded-lg text-danger-600 dark:text-danger-400 text-sm">
               <AlertCircle className="w-5 h-5 flex-shrink-0" />

@@ -1,8 +1,8 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { Session } from '@models/Session'
-import { authMiddleware } from '@middleware/auth'
-import { validate } from '@middleware/validate'
+import { Session } from '../models/Session.js'
+import { authMiddleware } from '../middleware/auth.js'
+import { validate } from '../middleware/validate.js'
 
 const router = Router()
 
@@ -67,7 +67,7 @@ router.get('/:sessionId', authMiddleware, async (req, res, next) => {
 router.get('/', authMiddleware, async (req, res, next) => {
   try {
     const { courseId, mode, status, page = 1, limit = 20 } = req.query
-    const query: any = { userId: req.userId }
+    const query = { userId: req.userId }
     if (courseId) query.courseId = courseId
     if (mode) query.mode = mode
     if (status) query.status = status

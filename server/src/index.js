@@ -3,25 +3,37 @@ import cors from 'cors'
 import helmet from 'helmet'
 import morgan from 'morgan'
 import dotenv from 'dotenv'
+import { existsSync } from 'fs'
 import { createServer } from 'http'
 import { Server } from 'socket.io'
+import path from 'path'
+import { fileURLToPath } from 'url'
 
-import { connectMongoDB } from '@config/database'
-import { connectRedis } from '@config/redis'
-import { errorHandler } from '@middleware/errorHandler'
-import { authMiddleware } from '@middleware/auth'
-import { rateLimiter } from '@middleware/rateLimiter'
+import { connectMongoDB } from './config/database.js'
+import { connectRedis } from './config/redis.js'
+import { errorHandler } from './middleware/errorHandler.js'
+import { authMiddleware } from './middleware/auth.js'
+import { rateLimiter } from './middleware/rateLimiter.js'
 
-import authRoutes from '@routes/auth'
-import courseRoutes from '@routes/courses'
-import documentRoutes from '@routes/documents'
-import quizRoutes from '@routes/quizzes'
-import masteryRoutes from '@routes/mastery'
-import sessionRoutes from '@routes/sessions'
-import ingestionRoutes from '@routes/ingestion'
-import realtimeRoutes from '@routes/realtime'
+import authRoutes from './routes/auth.js'
+import courseRoutes from './routes/courses.js'
+import documentRoutes from './routes/documents.js'
+import quizRoutes from './routes/quizzes.js'
+import masteryRoutes from './routes/mastery.js'
+import sessionRoutes from './routes/sessions.js'
+import ingestionRoutes from './routes/ingestion.js'
+import realtimeRoutes from './routes/realtime.js'
 
-dotenv.config()
+const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
+const projectDirectory = path.resolve(serverDirectory, '../..')
+const envPath = [
+  path.join(projectDirectory, '.env.local'),
+  path.join(projectDirectory, '.env'),
+  path.join(serverDirectory, '.env.local'),
+  path.join(serverDirectory, '.env'),
+].find(existsSync)
+
+dotenv.config({ path: envPath })
 
 const app = express()
 const httpServer = createServer(app)

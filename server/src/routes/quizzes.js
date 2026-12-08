@@ -1,8 +1,8 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { Quiz } from '@models/Quiz'
-import { authMiddleware } from '@middleware/auth'
-import { validate } from '@middleware/validate'
+import { Quiz } from '../models/Quiz.js'
+import { authMiddleware } from '../middleware/auth.js'
+import { validate } from '../middleware/validate.js'
 
 const router = Router()
 
@@ -65,7 +65,7 @@ router.get('/:quizId', authMiddleware, async (req, res, next) => {
 router.get('/', authMiddleware, async (req, res, next) => {
   try {
     const { courseId, status, page = 1, limit = 20 } = req.query
-    const query: any = { userId: req.userId }
+    const query = { userId: req.userId }
     if (courseId) query.courseId = courseId
     if (status) query.status = status
 
@@ -96,14 +96,14 @@ router.post('/:quizId/submit', authMiddleware, validate(submitQuizSchema), async
 
     // TODO: Call python-service /api/v1/verification/verify for grading
     // For now, placeholder grading
-    const results = req.body.answers.map((a: any) => ({
+    const results = req.body.answers.map((a) => ({
       questionId: a.questionId,
       isCorrect: Math.random() > 0.5,
       explanation: 'Explanation placeholder',
       citation: { documentId: 'doc_1', page: 42 },
     }))
 
-    const score = results.filter((r: any) => r.isCorrect).length / results.length
+    const score = results.filter((result) => result.isCorrect).length / results.length
 
     quiz.status = 'completed'
     quiz.results = results
