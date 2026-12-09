@@ -51,7 +51,7 @@ router.post('/trigger', authMiddleware, validate(triggerIngestionSchema), async 
 // Get ingestion status
 router.get('/status/:jobId', authMiddleware, async (req, res, next) => {
   try {
-    // TODO: Fetch from Redis/python-service
+    // TODO: Fetch from the Python service
     res.json({
       jobId: req.params.jobId,
       status: 'processing',

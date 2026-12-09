@@ -104,7 +104,7 @@ async def run_mastery_update_graph(
 @router.get("/runs/{run_id}", response_model=GraphStatus)
 async def get_graph_run_status(run_id: str):
     """Get the status of a graph run"""
-    # TODO: Fetch from Redis/MongoDB
+    # TODO: Fetch from MongoDB
     return GraphStatus(
         run_id=run_id,
         status="running",

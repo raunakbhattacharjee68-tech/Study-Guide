@@ -65,9 +65,6 @@ ai-service/env/
 *.db
 *.sqlite
 
-# Docker (if used locally)
-docker-compose.override.yml
-
 # Misc
 *.tgz
 .cache/

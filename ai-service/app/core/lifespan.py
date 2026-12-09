@@ -8,7 +8,6 @@ from app.core.database import (
     close_connections,
     init_mongodb,
     init_qdrant,
-    init_redis,
 )
 from app.core.web_clients import close_web_clients, init_web_clients
 from app.retrieval.dense import DenseEmbedder
@@ -20,7 +19,6 @@ from app.retrieval.reranker import CrossEncoderReranker
 async def lifespan(app: FastAPI):
     await init_qdrant()
     await init_mongodb()
-    await init_redis()
     await init_web_clients()
 
     qdrant_client = AsyncQdrantClient(

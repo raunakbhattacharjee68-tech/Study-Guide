@@ -2,7 +2,7 @@
 
 **A dual-mode, multi-agent AI study platform** that combines a grounded peer-study chat room with an on-demand exam & past-paper (PYQ) practice arena.
 
-Runs **100% without Docker** using lightweight native processes and free cloud tiers.
+Runs with lightweight native processes and free cloud tiers; no container runtime is required.
 
 ---
 
@@ -87,7 +87,7 @@ Runs **100% without Docker** using lightweight native processes and free cloud t
 ### Prerequisites
 - Node.js 20+
 - Python 3.11+
-- (Optional) Docker for local databases
+- MongoDB Atlas and Qdrant Cloud accounts for database services
 
 ### 1. Clone & Install
 ```bash
@@ -112,6 +112,8 @@ cp .env.local.example .env.local
 
 To enable Google sign-in, create a Google OAuth web client ID and add `http://localhost:3000` as an authorized JavaScript origin. Set the same client ID for `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` in the root `.env.local`. If you keep separate env files, put `VITE_GOOGLE_CLIENT_ID` in `client/.env` and `GOOGLE_CLIENT_ID` in `server/.env`; the IDs must match. Add your production frontend origin to the Google client as well. The server verifies Google ID tokens, so no client secret is exposed to the browser.
 
+Set `MONGODB_URI` to a reachable MongoDB Atlas connection string and configure `QDRANT_URL` and `QDRANT_API_KEY` from Qdrant Cloud. The API gateway requires MongoDB to start; the AI service uses Qdrant for retrieval.
+
 ### 3. Start Services (3 terminals)
 
 **Terminal 1 — Frontend:**
@@ -132,16 +134,10 @@ cd ai-service && uvicorn app.main:app --reload --port 8000
 # → http://localhost:8000 (docs at /docs)
 ```
 
-### 4. (Optional) Local Databases
-The API requires MongoDB to start. Start a local MongoDB instance or set `MONGODB_URI` to your MongoDB Atlas connection string; Redis and Qdrant are optional for Google login.
+### 4. Configure Cloud Databases
+Use MongoDB Atlas and Qdrant Cloud; set their connection values in `.env.local` before starting the services. The example file uses placeholders that must be replaced with your actual cloud connection values.
 
-```bash
-docker run -d -p 27017:27017 --name mongodb mongo:7
-docker run -d -p 6333:6333 -p 6334:6334 --name qdrant qdrant/qdrant:v1.9.0
-docker run -d -p 6379:6379 --name redis redis:7-alpine
-```
-
-Or use the startup script:
+Run the startup helper to print the commands for the three application services:
 ```bash
 ./start-dev.sh
 ```
@@ -193,11 +189,11 @@ Study-Guide/
 │
 ├── server/                    # Node.js/Express API Gateway (Render/Railway)
 │   ├── src/
-│   │   ├── config/            # MongoDB, Redis connections
-│   │   ├── middleware/        # Auth, rate limiting, validation, errors
+│   │   ├── config/            # MongoDB connection
+│   │   ├── middleware/        # Auth, validation, errors
 │   │   ├── models/            # Mongoose models (User, Course, Quiz, etc.)
 │   │   ├── routes/            # REST endpoints
-│   │   └── index.js           # Express + Socket.io entry
+│   │   └── index.js           # Express API entry
 │   └── package.json
 │
 ├── ai-service/                # Python FastAPI AI Engine (Render/Railway)
@@ -253,7 +249,6 @@ Study-Guide/
 | `POST /quizzes/:id/submit` | Submit answers, get graded results |
 | `GET /mastery/overview/:courseId` | Mastery stats + weakest topics |
 | `GET /mastery/exam-priority/:courseId` | PYQ Ranker priority scores |
-| `WS /realtime` | Socket.io for live updates |
 
 ### AI Service (Python/FastAPI) — `http://localhost:8000/api/v1`
 | Endpoint | Description |

@@ -8,8 +8,12 @@ export const connectMongoDB = async () => {
     return
   }
 
+  const uri = process.env.MONGODB_URI
+  if (!uri) {
+    throw new Error('MONGODB_URI is required. Set it to a reachable MongoDB Atlas connection string.')
+  }
+
   try {
-    const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/studyguide'
     await mongoose.connect(uri, {
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 5000,
@@ -29,8 +33,10 @@ export const connectMongoDB = async () => {
       isConnected = false
     })
   } catch (error) {
-    console.error('MongoDB connection failed:', error)
-    throw error
+    throw new Error(
+      'MongoDB connection failed. Check MONGODB_URI and make sure the database is reachable.',
+      { cause: error },
+    )
   }
 }
 

@@ -16,7 +16,6 @@ class Settings(BaseSettings):
     ALLOWED_HOSTS: List[str] = Field(default=["localhost", "127.0.0.1"])
 
     MONGODB_URI: str = ""
-    REDIS_URL: str = ""
     QDRANT_URL: str = ""
     QDRANT_API_KEY: str = ""
     QDRANT_COLLECTION: str = Field(

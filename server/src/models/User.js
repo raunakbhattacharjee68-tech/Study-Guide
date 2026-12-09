@@ -60,8 +60,6 @@ const userSchema = new mongoose.Schema({
   timestamps: true,
 })
 
-// Indexes
-userSchema.index({ email: 1 }, { unique: true })
 userSchema.index({ createdAt: -1 })
 
 export const User = mongoose.model('User', userSchema)
