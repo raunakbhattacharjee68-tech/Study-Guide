@@ -1,7 +1,11 @@
 """Verification API endpoints - Structured Verifier"""
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
+
+from app.core.dependencies import get_retriever
+from app.retrieval.hybrid import HybridRetriever
+from app.verification.structured_verifier import verify_claim as run_verifier
 
 router = APIRouter()
 
@@ -36,21 +40,39 @@ class CitationCheckResponse(BaseModel):
 
 
 @router.post("/verify", response_model=VerificationResponse)
-async def verify_claim(request: VerificationRequest):
+async def verify_claim(
+    request: VerificationRequest,
+    retriever: HybridRetriever = Depends(get_retriever),
+):
     """
     Verify a claim against source documents.
     Used by Skeptic agent before issuing hard corrections.
     Returns verdict with exact page citation if verified/contradicted.
     """
-    # TODO: Implement structured verifier
-    # 1. Retrieve relevant chunks from Qdrant
-    # 2. Use LLM to compare claim against sources
-    # 3. Return verdict with citation
+    try:
+        result = await run_verifier(
+            claim=request.claim,
+            user_id=request.user_id,
+            course_id=request.course_id,
+            retriever=retriever,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    verdict_map = {
+        "supported": "verified",
+        "contradicted": "contradicted",
+        "unclear": "insufficient_evidence",
+    }
     return VerificationResponse(
-        is_verified=False,
-        confidence=0.0,
-        verdict="insufficient_evidence",
-        contradiction_details="Verification not implemented",
+        is_verified=result.verdict == "supported",
+        confidence=result.confidence,
+        verdict=verdict_map[result.verdict],
+        citation=result.citation,
+        contradiction_details=result.evidence if result.verdict == "contradicted" else None,
+        supporting_evidence=[{"source": result.source, "evidence": result.evidence}]
+        if result.evidence
+        else [],
     )
 
 

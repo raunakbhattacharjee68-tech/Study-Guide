@@ -3,6 +3,8 @@ from fastapi import APIRouter, Query
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 
+from app.agents.pyq_ranker.ranker import run_pyq_ranker
+
 router = APIRouter()
 
 
@@ -121,8 +123,8 @@ async def get_exam_priority(
     Get exam priority ranking (PYQ Ranker output).
     Score = Weakness × PYQ Frequency + Prerequisite Boost
     """
-    # TODO: Compute from mastery + PYQ analysis
+    rankings = await run_pyq_ranker(user_id=user_id, course_id=course_id)
     return {
-        "rankings": [],
+        "rankings": [item.model_dump() for item in rankings],
         "formula": "Weakness × PYQ Frequency + Prerequisite Boost",
     }

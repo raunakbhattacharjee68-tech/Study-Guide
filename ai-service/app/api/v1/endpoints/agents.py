@@ -1,12 +1,21 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.agents.pyq_ranker.ranker import run_pyq_ranker
+from app.agents.quizmaster.agent import (
+    generate_drill,
+    grade_drill,
+    persist_quiz_results,
+)
+from app.agents.skeptic.agent import run_skeptic_agent
+from app.agents.summarizer.agent import run_summarizer_agent
 from app.core.dependencies import get_retriever
 from app.graphs.study_room.graph import GraphContext, study_room_graph
+from app.graphs.study_room.state import session_store
 from app.retrieval.hybrid import HybridRetriever
-from app.schemas.agent import AgentRequest, AgentResponse
+from app.schemas.agent import AgentRequest, AgentResponse, Citation, MistakeEntry
 
 router = APIRouter()
 
@@ -34,6 +43,20 @@ class SkepticResponse(BaseModel):
     citation: dict[str, Any] | None = None
     socratic_question: str | None = None
     mode: str
+    socratic_attempts: int = 0
+    mistake_logged: bool = False
+
+
+class StudyRoomResponse(BaseModel):
+    agent: str
+    mode: str
+    response: str
+    citations: list[Citation] = Field(default_factory=list)
+    confidence: float = 0.0
+    suggestions: list[str] = Field(default_factory=list)
+    socratic_attempts: int = 0
+    mistake_log: list[MistakeEntry] = Field(default_factory=list)
+    status_indicator: str | None = None
 
 
 @router.post("/tutor", response_model=AgentResponse)
@@ -67,29 +90,162 @@ async def tutor_endpoint(
 
 
 @router.post("/skeptic", response_model=SkepticResponse)
-async def skeptic_agent(request: SkepticChallenge) -> SkepticResponse:
+async def skeptic_agent(
+    request: SkepticChallenge,
+    retriever: HybridRetriever = Depends(get_retriever),
+) -> SkepticResponse:
+    ctx = request.context or {}
+    session_id = str(ctx.get("session_id", "default"))
+    memory = session_store.get(request.user_id, request.course_id, session_id)
+    attempts = int(ctx.get("socratic_attempts", memory.socratic_attempts))
+
+    try:
+        result = await run_skeptic_agent(
+            student_claim=request.student_claim,
+            user_id=request.user_id,
+            course_id=request.course_id,
+            topic=request.topic,
+            socratic_attempts=attempts,
+            retriever=retriever,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    memory.socratic_attempts = result["socratic_attempts"]
+    if result.get("mistake_entry") is not None:
+        memory.mistake_log.append(result["mistake_entry"])
+
     return SkepticResponse(
-        is_factually_incorrect=False,
-        socratic_question="Can you elaborate on why you think that?",
-        mode="socratic_probe",
+        is_factually_incorrect=result["is_factually_incorrect"],
+        correction=result.get("correction"),
+        citation=result.get("citation"),
+        socratic_question=result.get("socratic_question"),
+        mode=result["mode"],
+        socratic_attempts=result["socratic_attempts"],
+        mistake_logged=result.get("mistake_entry") is not None,
     )
 
 
-@router.post("/quizmaster", response_model=LegacyAgentResponse)
-async def quizmaster_agent(request: AgentRequest) -> LegacyAgentResponse:
-    return LegacyAgentResponse(
-        agent="quizmaster",
-        response="Quiz question placeholder",
-        confidence=0.95,
+@router.post("/study-room", response_model=StudyRoomResponse)
+async def study_room_endpoint(
+    payload: AgentRequest,
+    retriever: HybridRetriever = Depends(get_retriever),
+) -> StudyRoomResponse:
+    session_id = payload.session_id or "default"
+    memory = session_store.get(payload.user_id, payload.course_id, session_id)
+    ctx = payload.context or {}
+    action = str(ctx.get("action", "chat"))
+
+    try:
+        final_state = await study_room_graph.ainvoke(
+            {
+                "user_id": payload.user_id,
+                "course_id": payload.course_id,
+                "session_id": session_id,
+                "message": payload.message,
+                "question": payload.message,
+                "action": action,
+                "route": str(ctx.get("route", "auto")),
+                "topic": str(ctx.get("topic", "")),
+                "retrieved_chunks": [],
+                "response": "",
+                "citations": [],
+                "confidence": 0.0,
+                "suggestions": [],
+                "socratic_attempts": memory.socratic_attempts,
+                "mistake_log": list(memory.mistake_log),
+                "missed_topics": list(memory.missed_topics),
+            },
+            context=GraphContext(retriever=retriever),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    memory.socratic_attempts = int(final_state.get("socratic_attempts", memory.socratic_attempts))
+    if "mistake_log" in final_state:
+        memory.mistake_log = list(final_state["mistake_log"])
+
+    agent_name = "summarizer" if action == "wrap_up" else final_state.get("route", "tutor")
+    return StudyRoomResponse(
+        agent=agent_name,
+        mode=final_state.get("mode", agent_name),
+        response=final_state.get("response", ""),
+        citations=final_state.get("citations", []),
+        confidence=float(final_state.get("confidence", 0.0)),
+        suggestions=final_state.get("suggestions", []),
+        socratic_attempts=memory.socratic_attempts,
+        mistake_log=memory.mistake_log,
+        status_indicator=final_state.get("status_indicator"),
     )
+
+
+@router.post("/quizmaster")
+async def quizmaster_agent(
+    request: AgentRequest,
+    background_tasks: BackgroundTasks,
+    retriever: HybridRetriever = Depends(get_retriever),
+) -> dict[str, Any]:
+    ctx = request.context or {}
+    action = str(ctx.get("action", "generate"))
+    session_id = request.session_id or "default"
+
+    try:
+        if action == "grade":
+            submissions = ctx.get("submissions", [])
+            drill_result, mistakes = await grade_drill(
+                user_id=request.user_id,
+                course_id=request.course_id,
+                submissions=submissions,
+                retriever=retriever,
+            )
+            background_tasks.add_task(
+                persist_quiz_results,
+                request.user_id,
+                request.course_id,
+                session_id,
+                drill_result,
+                mistakes,
+            )
+            return {
+                "agent": "quizmaster",
+                "action": "grade",
+                "result": drill_result.model_dump(),
+            }
+
+        topic = str(ctx.get("topic") or request.message or "")
+        num_questions = int(ctx.get("num_questions", 5))
+        questions = await generate_drill(
+            user_id=request.user_id,
+            course_id=request.course_id,
+            topic=topic,
+            retriever=retriever,
+            num_questions=num_questions,
+        )
+        return {
+            "agent": "quizmaster",
+            "action": "generate",
+            "questions": [q.model_dump() for q in questions],
+        }
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post("/summarizer", response_model=LegacyAgentResponse)
 async def summarizer_agent(request: AgentRequest) -> LegacyAgentResponse:
+    ctx = request.context or {}
+    session_id = request.session_id or "default"
+    memory = session_store.get(request.user_id, request.course_id, session_id)
+    raw_log = ctx.get("mistake_log", memory.mistake_log)
+
+    try:
+        result = await run_summarizer_agent(raw_log)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     return LegacyAgentResponse(
         agent="summarizer",
-        response="Summary placeholder",
-        confidence=0.9,
+        response=result["cheat_sheet_markdown"],
+        confidence=1.0,
     )
 
 
@@ -103,10 +259,17 @@ async def researcher_agent(request: AgentRequest) -> LegacyAgentResponse:
     )
 
 
-@router.post("/pyq-ranker", response_model=LegacyAgentResponse)
-async def pyq_ranker_agent(request: AgentRequest) -> LegacyAgentResponse:
-    return LegacyAgentResponse(
-        agent="pyq_ranker",
-        response="Priority ranking placeholder",
-        confidence=0.9,
+@router.post("/pyq-ranker")
+async def pyq_ranker_agent(request: AgentRequest) -> dict[str, Any]:
+    ctx = request.context or {}
+    rankings = await run_pyq_ranker(
+        user_id=request.user_id,
+        course_id=request.course_id,
+        topic_stats=ctx.get("topic_stats"),
+        adjacency_list=ctx.get("adjacency_list"),
     )
+    return {
+        "agent": "pyq_ranker",
+        "rankings": [item.model_dump() for item in rankings],
+        "formula": "Weakness × PYQ Frequency + Prerequisite Boost",
+    }
