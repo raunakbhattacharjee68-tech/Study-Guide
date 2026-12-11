@@ -4,6 +4,7 @@ from typing import Any
 
 from app.core.config import settings
 from app.core.database import get_mongodb_client
+from app.ingestion.topic_extractor import _fallback_course_data, tenant_filter
 from app.schemas.agent import TopicRankItem
 
 
@@ -63,34 +64,54 @@ async def load_ranker_inputs_from_db(
 ) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
     """Load topic mastery, PYQ frequencies, and prerequisite adjacency list from MongoDB."""
     client = get_mongodb_client()
-    if client is None:
+    if client is not None:
+        db = client.get_database()
+        filt = tenant_filter(user_id, course_id)
+        mastery_docs = await db.masteries.find(filt).to_list(length=200)
+        graph_doc = await db.prerequisitegraphs.find_one(filt)
+
+        adjacency: dict[str, list[str]] = {}
+        freq_map: dict[str, float] = {}
+        if graph_doc:
+            for edge in graph_doc.get("edges", []):
+                src = str(edge.get("from", ""))
+                dst = str(edge.get("to", ""))
+                if src and dst:
+                    adjacency.setdefault(src, []).append(dst)
+            for tid, count in (graph_doc.get("pyqFrequency") or {}).items():
+                freq_map[str(tid)] = float(count)
+
+        if mastery_docs:
+            stats: list[dict[str, Any]] = []
+            for doc in mastery_docs:
+                tid = str(doc.get("topicId") or doc.get("topic_id", ""))
+                if not tid:
+                    continue
+                stats.append(
+                    {
+                        "topic_id": tid,
+                        "topic_name": str(doc.get("topicName") or doc.get("topic_name") or tid),
+                        "mastery_score": float(doc.get("score", doc.get("mastery_score", 0.5))),
+                        "pyq_frequency": float(freq_map.get(tid, doc.get("pyqFrequency", 0.0))),
+                    }
+                )
+            return stats, adjacency
+
+    fallback = _fallback_course_data.get((user_id, course_id))
+    if not fallback:
         return [], {}
 
-    db = client.get_database()
-    mastery_docs = await db.mastery.find(
-        {"user_id": user_id, "course_id": course_id}
-    ).to_list(length=200)
-    prereq_docs = await db.prerequisite_graphs.find(
-        {"course_id": course_id}
-    ).to_list(length=200)
-
-    adjacency: dict[str, list[str]] = {}
-    for doc in prereq_docs:
-        tid = str(doc.get("topic_id", ""))
-        if tid:
-            adjacency[tid] = [str(d) for d in doc.get("dependents", [])]
-
-    stats: list[dict[str, Any]] = []
-    for doc in mastery_docs:
-        stats.append(
-            {
-                "topic_id": str(doc.get("topic_id", "")),
-                "topic_name": str(doc.get("topic_name") or doc.get("topic_id", "")),
-                "mastery_score": float(doc.get("mastery_score", 0.5)),
-                "pyq_frequency": float(doc.get("pyq_frequency", 1.0)),
-            }
-        )
-    return stats, adjacency
+    freq_fallback = fallback.get("pyq_frequency", {})
+    stats = [
+        {
+            "topic_id": tid,
+            "topic_name": info["topic_name"],
+            "mastery_score": info.get("mastery_score", 0.5),
+            "pyq_frequency": float(freq_fallback.get(tid, 0.0)),
+        }
+        for tid, info in fallback.get("topics", {}).items()
+    ]
+    return stats, dict(fallback.get("adjacency", {}))
 
 
 async def run_pyq_ranker(

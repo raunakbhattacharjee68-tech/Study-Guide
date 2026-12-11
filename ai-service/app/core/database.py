@@ -1,10 +1,10 @@
 """Database initialization for Python AI Service (Cloud-Ready)"""
 import structlog
 from qdrant_client import QdrantClient, AsyncQdrantClient
-from qdrant_client.models import Distance, VectorParams, SparseVectorParams, SparseIndexParams
 from motor.motor_asyncio import AsyncIOMotorClient
 
 from app.core.config import settings
+from app.ingestion.indexer import ensure_collection
 
 logger = structlog.get_logger()
 
@@ -15,7 +15,7 @@ _mongodb_client: AsyncIOMotorClient | None = None
 
 
 async def init_qdrant() -> QdrantClient | None:
-    """Initialize Qdrant Cloud client and create collections with dense + sparse vectors"""
+    """Initialize Qdrant clients and ensure the shared QDRANT_COLLECTION exists."""
     global _qdrant_client, _async_qdrant_client
 
     if not settings.QDRANT_URL:
@@ -31,37 +31,8 @@ async def init_qdrant() -> QdrantClient | None:
         api_key=settings.QDRANT_API_KEY if settings.QDRANT_API_KEY else None,
     )
 
-    # Collections with dense + sparse (BM25) vectors for hybrid search
-    collections = {
-        "documents": {
-            "dense": VectorParams(size=384, distance=Distance.COSINE),
-            "sparse": SparseVectorParams(index=SparseIndexParams(on_disk=False)),
-        },
-        "pyqs": {
-            "dense": VectorParams(size=384, distance=Distance.COSINE),
-            "sparse": SparseVectorParams(index=SparseIndexParams(on_disk=False)),
-        },
-        "notes": {
-            "dense": VectorParams(size=384, distance=Distance.COSINE),
-            "sparse": SparseVectorParams(index=SparseIndexParams(on_disk=False)),
-        },
-        "formulas": {
-            "dense": VectorParams(size=384, distance=Distance.COSINE),
-            "sparse": SparseVectorParams(index=SparseIndexParams(on_disk=False)),
-        },
-    }
-
-    for name, vectors_config in collections.items():
-        try:
-            _qdrant_client.get_collection(name)
-            logger.info(f"Qdrant collection '{name}' already exists")
-        except Exception:
-            _qdrant_client.create_collection(
-                collection_name=name,
-                vectors_config=vectors_config["dense"],
-                sparse_vectors_config={"bm25": vectors_config["sparse"]},
-            )
-            logger.info(f"Created Qdrant collection '{name}' with dense + sparse vectors")
+    await ensure_collection(_async_qdrant_client)
+    logger.info("Qdrant collection ready", collection=settings.QDRANT_COLLECTION)
 
     return _qdrant_client
 

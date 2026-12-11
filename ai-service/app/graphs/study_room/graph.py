@@ -1,5 +1,6 @@
 """Study Room LangGraph workflow: Router -> Tutor | (Skeptic -> Verifier) -> Summarizer."""
 
+import inspect
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -54,12 +55,54 @@ def _after_router(state: StudyRoomState) -> str:
     return "skeptic" if state.get("route") == "skeptic" else "retrieve"
 
 
+async def _search_notes_scoped_by_syllabus(
+    retriever: HybridRetriever,
+    *,
+    query: str,
+    user_id: str,
+    course_id: str,
+    top_k: int = 5,
+) -> list[dict[str, Any]]:
+    """Query syllabus chunks first, then search notes scoped to those syllabus topics."""
+    supports_doc_types = (
+        "document_types" in inspect.signature(retriever.search).parameters
+    )
+    if not supports_doc_types:
+        return await retriever.search(
+            query=query, user_id=user_id, course_id=course_id, top_k=top_k
+        )
+
+    syllabus_chunks = await retriever.search(
+        query=query,
+        user_id=user_id,
+        course_id=course_id,
+        top_k=3,
+        document_types=["syllabus"],
+    )
+    scoped_query = query
+    if syllabus_chunks:
+        syllabus_terms = " ".join(
+            chunk.get("text", "")[:200] for chunk in syllabus_chunks if chunk.get("text")
+        ).strip()
+        if syllabus_terms:
+            scoped_query = f"{query}\nSyllabus scope: {syllabus_terms}"
+
+    return await retriever.search(
+        query=scoped_query,
+        user_id=user_id,
+        course_id=course_id,
+        top_k=top_k,
+        document_types=["notes"],
+    )
+
+
 async def retrieve_node(
     state: StudyRoomState, runtime: Runtime[GraphContext]
 ) -> dict[str, Any]:
     query = state.get("question") or state.get("message") or ""
     user_id, course_id = _required_identity(state)
-    chunks = await runtime.context.retriever.search(
+    chunks = await _search_notes_scoped_by_syllabus(
+        runtime.context.retriever,
         query=query,
         user_id=user_id,
         course_id=course_id,

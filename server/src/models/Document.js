@@ -29,6 +29,10 @@ const documentSchema = new mongoose.Schema({
     type: Number,
     required: true,
   },
+  fileHash: {
+    type: String,
+    default: null,
+  },
   status: {
     type: String,
     enum: ['pending', 'processing', 'completed', 'failed'],
@@ -61,5 +65,12 @@ const documentSchema = new mongoose.Schema({
 documentSchema.index({ userId: 1, courseId: 1, createdAt: -1 })
 documentSchema.index({ userId: 1, type: 1 })
 documentSchema.index({ status: 1 })
+documentSchema.index(
+  { userId: 1, courseId: 1, type: 1, fileHash: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { fileHash: { $type: 'string' } },
+  }
+)
 
 export const Document = mongoose.model('Document', documentSchema)

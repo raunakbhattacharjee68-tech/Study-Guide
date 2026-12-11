@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     LLM_MODEL: str = "gpt-4o-mini"
     FRONTIER_MODEL: str = "claude-3-5-sonnet-20241022"
     FAST_MODEL: str = "claude-3-5-haiku-20241022"
@@ -40,11 +40,17 @@ class Settings(BaseSettings):
     CHUNK_TOKENS: int = 500
     MAX_FILE_SIZE: int = 50 * 1024 * 1024
 
+    # Gemini PDF transcription (handles scanned, photographed, handwritten pages)
+    GEMINI_OCR_MODEL: str = ""  # empty -> falls back to GEMINI_MODEL
+    PDF_PAGES_PER_REQUEST: int = 5
+    PDF_PARSE_CONCURRENCY: int = 4
+
     DENSE_TOP_K: int = 10
     SPARSE_TOP_K: int = 10
     RERANK_TOP_K: int = 5
     HYBRID_ALPHA: float = 0.5
     RETRIEVAL_CONFIDENCE_THRESHOLD: float = 0.65
+    SYLLABUS_RELEVANCE_THRESHOLD: float = 0.22
 
     VERIFICATION_THRESHOLD: float = 0.85
     CITATION_REQUIRED: bool = True

@@ -134,7 +134,7 @@ async def test_quizmaster_grades_via_verifier_and_syncs_mode1_and_mongo(
             inserted_attempts.append(doc)
 
         async def find_one(self, query: dict[str, Any]) -> dict[str, Any] | None:
-            return {"mastery_score": 0.5}
+            return {"score": 0.5}
 
         async def update_one(
             self, filt: dict[str, Any], update: dict[str, Any], upsert: bool = False
@@ -143,7 +143,7 @@ async def test_quizmaster_grades_via_verifier_and_syncs_mode1_and_mongo(
 
     class _FakeDB:
         quiz_attempts = _FakeCollection("quiz_attempts")
-        mastery = _FakeCollection("mastery")
+        masteries = _FakeCollection("masteries")
 
     class _FakeMongo:
         def get_database(self) -> _FakeDB:

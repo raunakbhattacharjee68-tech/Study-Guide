@@ -11,6 +11,7 @@ from app.agents.quizmaster.prompts import QUIZMASTER_SYSTEM_PROMPT, build_quiz_p
 from app.core.config import settings
 from app.core.database import get_mongodb_client
 from app.graphs.study_room.state import session_store
+from app.ingestion.topic_extractor import tenant_filter, to_object_id
 from app.schemas.agent import (
     GradedQuestionResult,
     MistakeEntry,
@@ -177,24 +178,30 @@ async def persist_quiz_results(
                 item.is_correct
             )
 
+        u_id = to_object_id(user_id)
+        c_id = to_object_id(course_id)
         for topic, outcomes in topic_outcomes.items():
             accuracy = sum(1 for ok in outcomes if ok) / len(outcomes)
-            existing = await db.mastery.find_one(
-                {"user_id": user_id, "topic_id": topic}
+            existing = await db.masteries.find_one(
+                {**tenant_filter(user_id, course_id), "topicId": topic}
             )
-            prev_score = float(existing.get("mastery_score", 0.5)) if existing else 0.5
+            prev_score = float(existing.get("score", 0.5)) if existing else 0.5
             new_score = round(0.6 * prev_score + 0.4 * accuracy, 4)
-            await db.mastery.update_one(
-                {"user_id": user_id, "topic_id": topic},
+            await db.masteries.update_one(
+                {"userId": u_id, "courseId": c_id, "topicId": topic},
                 {
                     "$set": {
-                        "user_id": user_id,
-                        "course_id": course_id,
-                        "topic_id": topic,
-                        "topic_name": topic,
-                        "mastery_score": new_score,
-                        "last_practiced": now,
-                    }
+                        "userId": u_id,
+                        "courseId": c_id,
+                        "topicId": topic,
+                        "topicName": topic,
+                        "score": new_score,
+                        "lastPracticedAt": datetime.now(timezone.utc),
+                    },
+                    "$inc": {
+                        "totalAttempts": len(outcomes),
+                        "correctAttempts": sum(1 for ok in outcomes if ok),
+                    },
                 },
                 upsert=True,
             )
