@@ -1,4 +1,5 @@
 import { Mastery } from '../models/Mastery.js'
+import { PrerequisiteGraph } from '../models/PrerequisiteGraph.js'
 import { getExamPriority as fetchExamPriority } from '../services/aiProxyService.js'
 import { getCourseDocumentReadiness } from './documentController.js'
 
@@ -46,10 +47,26 @@ export async function getTopicMastery(req, res, next) {
 
 export async function getPrerequisiteGraph(req, res, next) {
   try {
+    const graph = await PrerequisiteGraph.findOne({
+      userId: req.userId,
+      courseId: req.params.courseId,
+    })
+
+    if (!graph) {
+      return res.json({
+        nodes: [],
+        edges: [],
+        weights: {},
+        pyqFrequency: {},
+      })
+    }
+
     res.json({
-      nodes: [],
-      edges: [],
-      weights: {},
+      nodes: graph.nodes || [],
+      edges: graph.edges || [],
+      weights: graph.topicWeights ? Object.fromEntries(graph.topicWeights) : {},
+      pyqFrequency: graph.pyqFrequency ? Object.fromEntries(graph.pyqFrequency) : {},
+      lastComputedAt: graph.lastComputedAt || null,
     })
   } catch (error) {
     next(error)

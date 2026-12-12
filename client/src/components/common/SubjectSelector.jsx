@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import AutoGrowTextarea from './AutoGrowTextarea'
 import {
   ArrowRight,
   BookOpen,
@@ -73,13 +74,14 @@ export function SubjectFormModal({
 
           <div className="field-group">
             <label htmlFor="subject-syllabus">Syllabus (plain text)</label>
-            <textarea
+            <AutoGrowTextarea
               id="subject-syllabus"
               className="field-textarea"
               value={syllabusText}
               onChange={(e) => setSyllabusText(e.target.value)}
               placeholder="Paste or type units, topics, and subtopics for this subject..."
-              rows={8}
+              rows={5}
+              maxHeight={320}
               maxLength={50000}
               required
             />

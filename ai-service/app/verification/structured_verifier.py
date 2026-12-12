@@ -8,6 +8,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.agents.tutor.prompts import render_materials
 from app.core.config import settings
+from app.core.llm import invoke_structured_lightweight
 from app.core.web_clients import tavily_search
 from app.schemas.agent import VerifierLLMOutput, VerifierResult
 
@@ -45,24 +46,17 @@ def _render_web_results(results: list[dict[str, Any]]) -> str:
 async def _judge_against_evidence(
     claim: str, evidence_block: str
 ) -> VerifierLLMOutput:
-    if not settings.GEMINI_API_KEY:
-        raise RuntimeError("Set GEMINI_API_KEY before calling the verifier.")
-
-    llm = ChatGoogleGenerativeAI(
-        model=settings.GEMINI_MODEL,
-        google_api_key=settings.GEMINI_API_KEY,
+    return await invoke_structured_lightweight(
+        VerifierLLMOutput,
+        [
+            SystemMessage(content=VERIFIER_SYSTEM_PROMPT),
+            HumanMessage(
+                content=f"Evidence:\n{evidence_block}\n\nStudent Claim:\n{claim}"
+            ),
+        ],
         temperature=0.0,
-    )
-    structured_llm = llm.with_structured_output(VerifierLLMOutput, method="json_schema")
-    return VerifierLLMOutput.model_validate(
-        await structured_llm.ainvoke(
-            [
-                SystemMessage(content=VERIFIER_SYSTEM_PROMPT),
-                HumanMessage(
-                    content=f"Evidence:\n{evidence_block}\n\nStudent Claim:\n{claim}"
-                ),
-            ]
-        )
+        fast=False,
+        gemini_cls=ChatGoogleGenerativeAI,
     )
 
 

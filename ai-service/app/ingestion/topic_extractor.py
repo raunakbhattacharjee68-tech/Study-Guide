@@ -10,8 +10,8 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, Field
 import structlog
 
-from app.core.config import settings
 from app.core.database import get_mongodb_client
+from app.core.llm import invoke_structured_lightweight
 from app.ingestion.pdf_parser import parse_pdf
 
 logger = structlog.get_logger()
@@ -21,11 +21,21 @@ _fallback_course_data: dict[tuple[str, str], dict[str, Any]] = {}
 
 
 class ExtractedTopic(BaseModel):
-    topic_id: str = Field(description="Short lowercase slug, e.g. 'normalization'.")
-    topic_name: str = Field(description="Human-readable topic name.")
+    topic_id: str = Field(description="Short lowercase slug, e.g. 'graph_algorithms'.")
+    topic_name: str = Field(description="Human-readable topic or module name.")
+    subtopics: list[str] = Field(
+        default_factory=list,
+        description="Specific concepts, algorithms, or subtopics covered under this topic.",
+    )
+    weight: float = Field(
+        default=1.0,
+        ge=0.1,
+        le=100.0,
+        description="Relative importance or lecture-hour weight (e.g. from '(7L)' or depth).",
+    )
     prerequisites: list[str] = Field(
         default_factory=list,
-        description="List of prerequisite topic_ids from earlier in the syllabus.",
+        description="List of prerequisite topic_ids from this syllabus that should be learned first.",
     )
 
 
@@ -42,9 +52,15 @@ class PyqFrequencyOutput(BaseModel):
     counts: list[TopicFrequencyCount] = Field(default_factory=list)
 
 
-SYLLABUS_SYSTEM_PROMPT = """You are a curriculum parser.
-Extract the core exam topics from the syllabus text in logical study order.
-For each topic, output a concise lowercase slug `topic_id` (snake_case), `topic_name`, and any `prerequisites` (referencing `topic_id`s that appear earlier)."""
+SYLLABUS_SYSTEM_PROMPT = """You are a curriculum parser and dependency graph builder.
+Given any plain-text syllabus (which may contain unit headings, lecture counts like '(9L)', comma-separated algorithms, bullet points, or prose):
+1. Extract the core exam topics in logical study order. Skip trivial meta-lines like 'Introduction' unless they contain real concepts.
+2. For each topic, output:
+   - `topic_id`: a concise lowercase snake_case slug.
+   - `topic_name`: clean human-readable title (without lecture counts like '(7L)').
+   - `subtopics`: list of specific concepts/algorithms mentioned under that topic.
+   - `weight`: numeric importance/lecture weight (use lecture count if given, otherwise 1.0).
+   - `prerequisites`: list of `topic_id`s from this syllabus that are conceptual prerequisites for understanding this topic (infer logical dependencies even if not explicitly stated)."""
 
 PYQ_SYSTEM_PROMPT = """You are an exam paper analyzer.
 Count how many questions in the past-year question (PYQ) paper correspond to each syllabus topic_id.
@@ -71,24 +87,15 @@ def _slugify(text: str) -> str:
 
 
 async def _extract_syllabus_llm(syllabus_text: str) -> list[ExtractedTopic]:
-    if not settings.GEMINI_API_KEY:
-        raise RuntimeError("Set GEMINI_API_KEY before extracting syllabus topics.")
-
-    llm = ChatGoogleGenerativeAI(
-        model=settings.GEMINI_MODEL,
-        google_api_key=settings.GEMINI_API_KEY,
+    res = await invoke_structured_lightweight(
+        SyllabusExtractionOutput,
+        [
+            SystemMessage(content=SYLLABUS_SYSTEM_PROMPT),
+            HumanMessage(content=syllabus_text[:12000]),
+        ],
         temperature=0.0,
-    )
-    structured_llm = llm.with_structured_output(
-        SyllabusExtractionOutput, method="json_schema"
-    )
-    res = SyllabusExtractionOutput.model_validate(
-        await structured_llm.ainvoke(
-            [
-                SystemMessage(content=SYLLABUS_SYSTEM_PROMPT),
-                HumanMessage(content=syllabus_text[:12000]),
-            ]
-        )
+        fast=False,
+        gemini_cls=ChatGoogleGenerativeAI,
     )
     seen: set[str] = set()
     cleaned: list[ExtractedTopic] = []
@@ -101,38 +108,34 @@ async def _extract_syllabus_llm(syllabus_text: str) -> list[ExtractedTopic]:
             ExtractedTopic(
                 topic_id=tid,
                 topic_name=item.topic_name.strip() or tid,
+                subtopics=[s.strip() for s in item.subtopics if s and s.strip()],
+                weight=float(item.weight or 1.0),
                 prerequisites=[_slugify(p) for p in item.prerequisites if _slugify(p) != tid],
             )
         )
+    valid_ids = {t.topic_id for t in cleaned}
+    for t in cleaned:
+        t.prerequisites = [p for p in t.prerequisites if p in valid_ids]
     return cleaned
 
 
 async def _count_pyq_llm(
     pyq_text: str, topics: list[dict[str, str]]
 ) -> dict[str, int]:
-    if not settings.GEMINI_API_KEY:
-        raise RuntimeError("Set GEMINI_API_KEY before counting PYQ frequencies.")
-
     topic_lines = "\n".join(
         f"- {t['topic_id']}: {t['topic_name']}" for t in topics
     )
-    llm = ChatGoogleGenerativeAI(
-        model=settings.GEMINI_MODEL,
-        google_api_key=settings.GEMINI_API_KEY,
+    res = await invoke_structured_lightweight(
+        PyqFrequencyOutput,
+        [
+            SystemMessage(content=PYQ_SYSTEM_PROMPT),
+            HumanMessage(
+                content=f"Syllabus Topics:\n{topic_lines}\n\nPYQ Paper:\n{pyq_text[:12000]}"
+            ),
+        ],
         temperature=0.0,
-    )
-    structured_llm = llm.with_structured_output(
-        PyqFrequencyOutput, method="json_schema"
-    )
-    res = PyqFrequencyOutput.model_validate(
-        await structured_llm.ainvoke(
-            [
-                SystemMessage(content=PYQ_SYSTEM_PROMPT),
-                HumanMessage(
-                    content=f"Syllabus Topics:\n{topic_lines}\n\nPYQ Paper:\n{pyq_text[:12000]}"
-                ),
-            ]
-        )
+        fast=True,
+        gemini_cls=ChatGoogleGenerativeAI,
     )
     valid_ids = {t["topic_id"] for t in topics}
     return {
@@ -142,28 +145,42 @@ async def _count_pyq_llm(
     }
 
 
-async def extract_and_seed_syllabus_topics(
-    pdf_bytes: bytes, user_id: str, course_id: str
-) -> list[dict[str, Any]]:
-    """Extract topics & prerequisites from syllabus PDF and seed Mastery + PrerequisiteGraph."""
-    chunks = await parse_pdf(pdf_bytes, "syllabus", chunk_tokens=800)
-    if not chunks:
-        return []
+async def extract_and_seed_syllabus_text(
+    syllabus_text: str, user_id: str, course_id: str
+) -> dict[str, Any]:
+    """Extract topics & prerequisite graph from plain-text syllabus and seed Mastery + PrerequisiteGraph."""
+    clean_text = (syllabus_text or "").strip()
+    if not clean_text:
+        return {"topics": [], "nodes": [], "edges": [], "syllabus": []}
 
-    syllabus_text = "\n\n".join(c["text"] for c in chunks)
-    extracted = await _extract_syllabus_llm(syllabus_text)
+    extracted = await _extract_syllabus_llm(clean_text)
     if not extracted:
-        return []
+        return {"topics": [], "nodes": [], "edges": [], "syllabus": []}
 
     now = datetime.now(timezone.utc)
     nodes = [
-        {"topicId": t.topic_id, "topicName": t.topic_name, "weight": 1.0, "difficulty": 0.5}
+        {
+            "topicId": t.topic_id,
+            "topicName": t.topic_name,
+            "weight": float(t.weight or 1.0),
+            "difficulty": 0.5,
+        }
         for t in extracted
     ]
     edges = [
         {"from": prereq, "to": t.topic_id, "weight": 1.0, "type": "hard"}
         for t in extracted
         for prereq in t.prerequisites
+    ]
+    total_weight = sum(float(t.weight or 1.0) for t in extracted) or 1.0
+    course_syllabus = [
+        {
+            "topic": t.topic_name,
+            "subtopics": t.subtopics,
+            "weight": round((float(t.weight or 1.0) / total_weight) * 100, 2),
+            "order": idx,
+        }
+        for idx, t in enumerate(extracted)
     ]
 
     # Save in-memory fallback
@@ -234,7 +251,26 @@ async def extract_and_seed_syllabus_topics(
             upsert=True,
         )
 
-    return [{"topic_id": t.topic_id, "topic_name": t.topic_name} for t in extracted]
+    topics = [{"topic_id": t.topic_id, "topic_name": t.topic_name} for t in extracted]
+    return {
+        "topics": topics,
+        "nodes": nodes,
+        "edges": edges,
+        "syllabus": course_syllabus,
+    }
+
+
+async def extract_and_seed_syllabus_topics(
+    pdf_bytes: bytes, user_id: str, course_id: str
+) -> list[dict[str, Any]]:
+    """Extract topics & prerequisites from syllabus PDF and seed Mastery + PrerequisiteGraph."""
+    chunks = await parse_pdf(pdf_bytes, "syllabus", chunk_tokens=800)
+    if not chunks:
+        return []
+
+    syllabus_text = "\n\n".join(c["text"] for c in chunks)
+    result = await extract_and_seed_syllabus_text(syllabus_text, user_id, course_id)
+    return result["topics"]
 
 
 async def count_and_update_pyq_frequencies(

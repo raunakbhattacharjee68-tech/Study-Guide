@@ -17,7 +17,7 @@ from app.core.database import get_mongodb_client
 from app.ingestion.indexer import index_pdf
 from app.ingestion.topic_extractor import (
     count_and_update_pyq_frequencies,
-    extract_and_seed_syllabus_topics,
+    extract_and_seed_syllabus_text,
     to_object_id,
 )
 
@@ -225,14 +225,7 @@ async def _handle_pdf_upload(
 
     seeded_topics: list[dict] = []
     pyq_counts: dict[str, int] = {}
-    if document_type == "syllabus":
-        try:
-            seeded_topics = await extract_and_seed_syllabus_topics(
-                pdf_bytes, user_id, course_id
-            )
-        except Exception as exc:
-            logger.warning("Syllabus topic extraction skipped", error=str(exc))
-    elif document_type == "pyq":
+    if document_type == "pyq":
         try:
             parsed_text = indexed.get("parsed_text") if isinstance(indexed, dict) else None
             pyq_counts = await count_and_update_pyq_frequencies(
@@ -271,19 +264,24 @@ async def upload_notes(
     )
 
 
-@router.post("/upload-syllabus")
-async def upload_syllabus(
-    request: Request,
-    file: UploadFile = File(...),
-    user_id: str = Form(...),
-    course_id: str = Form(...),
-    document_id: str = Form(default=""),
-):
-    """Reject PDF syllabus uploads; syllabi are entered as text on each subject."""
-    raise HTTPException(
-        status_code=400,
-        detail="Syllabus must be entered as text on the subject, not uploaded as a PDF.",
+class ExtractSyllabusRequest(BaseModel):
+    user_id: str
+    course_id: str
+    syllabus_text: str
+
+
+@router.post("/extract-syllabus")
+async def extract_syllabus(request: ExtractSyllabusRequest):
+    """Extract topics and prerequisite dependency graph from plain-text syllabus."""
+    result = await extract_and_seed_syllabus_text(
+        syllabus_text=request.syllabus_text,
+        user_id=request.user_id,
+        course_id=request.course_id,
     )
+    return {
+        **result,
+        "topics_seeded": len(result["topics"]),
+    }
 
 
 @router.post("/upload-pyq")

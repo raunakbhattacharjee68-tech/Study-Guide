@@ -219,3 +219,13 @@ export function verifyClaim({ userId, courseId, claim, context = '' }) {
     },
   })
 }
+
+export function extractSyllabusTopics({ userId, courseId, syllabusText }) {
+  return callAiService('/api/v1/ingestion/extract-syllabus', {
+    body: {
+      user_id: String(userId),
+      course_id: String(courseId),
+      syllabus_text: syllabusText || '',
+    },
+  })
+}

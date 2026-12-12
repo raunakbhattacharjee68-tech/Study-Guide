@@ -11,28 +11,21 @@ from app.agents.skeptic.prompts import (
     build_correction_prompt,
     build_socratic_prompt,
 )
-from app.core.config import settings
+from app.core.llm import invoke_structured_lightweight
 from app.schemas.agent import MistakeEntry, SkepticLLMOutput, VerifierResult
 from app.verification.structured_verifier import verify_claim
 
 
 async def _call_skeptic_llm(system_prompt: str, user_prompt: str) -> SkepticLLMOutput:
-    if not settings.GEMINI_API_KEY:
-        raise RuntimeError("Set GEMINI_API_KEY before calling the skeptic.")
-
-    llm = ChatGoogleGenerativeAI(
-        model=settings.GEMINI_MODEL,
-        google_api_key=settings.GEMINI_API_KEY,
+    return await invoke_structured_lightweight(
+        SkepticLLMOutput,
+        [
+            SystemMessage(content=system_prompt),
+            HumanMessage(content=user_prompt),
+        ],
         temperature=0.3,
-    )
-    structured_llm = llm.with_structured_output(SkepticLLMOutput, method="json_schema")
-    return SkepticLLMOutput.model_validate(
-        await structured_llm.ainvoke(
-            [
-                SystemMessage(content=system_prompt),
-                HumanMessage(content=user_prompt),
-            ]
-        )
+        fast=False,
+        gemini_cls=ChatGoogleGenerativeAI,
     )
 
 

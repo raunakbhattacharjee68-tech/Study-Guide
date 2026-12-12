@@ -4,6 +4,8 @@ from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 
 from app.agents.pyq_ranker.ranker import run_pyq_ranker
+from app.core.database import get_mongodb_client
+from app.ingestion.topic_extractor import tenant_filter, to_object_id
 
 router = APIRouter()
 
@@ -85,9 +87,27 @@ async def update_topic_mastery(
 
 
 @router.get("/prerequisites/{course_id}", response_model=PrerequisiteGraphResponse)
-async def get_prerequisite_graph(course_id: str):
+async def get_prerequisite_graph(course_id: str, user_id: Optional[str] = Query(default=None)):
     """Get the prerequisite dependency graph for a course"""
-    # TODO: Fetch from MongoDB
+    client = get_mongodb_client()
+    if client is not None:
+        db = client.get_database()
+        query = (
+            tenant_filter(user_id, course_id)
+            if user_id
+            else {"courseId": to_object_id(course_id)}
+        )
+        graph = await db.prerequisitegraphs.find_one(query)
+        if graph:
+            raw_weights = graph.get("topicWeights") or {}
+            weights = {str(k): float(v) for k, v in raw_weights.items()}
+            return PrerequisiteGraphResponse(
+                course_id=course_id,
+                nodes=list(graph.get("nodes") or []),
+                edges=list(graph.get("edges") or []),
+                weights=weights,
+            )
+
     return PrerequisiteGraphResponse(
         course_id=course_id,
         nodes=[],

@@ -7,11 +7,12 @@ from starlette.datastructures import UploadFile
 
 import app.api.v1.endpoints.ingestion as ingestion_mod
 from app.api.v1.endpoints.ingestion import (
+    ExtractSyllabusRequest,
     _course_uploads,
     course_readiness,
+    extract_syllabus,
     upload_notes,
     upload_pyq,
-    upload_syllabus,
 )
 
 
@@ -54,18 +55,28 @@ async def test_upload_notes_syllabus_pyq_and_readiness(
     assert initial["missing_for_mode1"] == ["syllabus", "notes"]
     assert initial["missing_for_mode2"] == ["syllabus", "notes", "pyq"]
 
-    # 1. Uploading syllabus as PDF is rejected (syllabus must be text on subject)
-    from fastapi import HTTPException
-
-    with pytest.raises(HTTPException) as exc_info:
-        await upload_syllabus(
-            request=fake_request,
-            file=UploadFile(filename="syllabus.pdf", file=BytesIO(b"%PDF-1.4 syllabus")),
+    # 1. Extracting syllabus from plain text seeds topics & dependency graph
+    monkeypatch.setattr(
+        ingestion_mod,
+        "extract_and_seed_syllabus_text",
+        AsyncMock(
+            return_value={
+                "topics": [{"topic_id": "graph_algorithms", "topic_name": "Graph Algorithms"}],
+                "nodes": [{"topicId": "graph_algorithms", "topicName": "Graph Algorithms", "weight": 7.0}],
+                "edges": [],
+                "syllabus": [{"topic": "Graph Algorithms", "subtopics": ["BFS", "DFS"], "weight": 100.0, "order": 0}],
+            }
+        ),
+    )
+    extract_res = await extract_syllabus(
+        ExtractSyllabusRequest(
             user_id="u1",
             course_id="c1",
+            syllabus_text="Graph Algorithms: BFS, DFS. (7L)",
         )
-    assert exc_info.value.status_code == 400
-    assert "text" in exc_info.value.detail.lower()
+    )
+    assert extract_res["topics_seeded"] == 1
+    assert len(extract_res["nodes"]) == 1
 
     # 2. Upload notes -> notes indexed
     notes_res = await upload_notes(

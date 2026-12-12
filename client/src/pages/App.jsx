@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { PrivateRoute } from '../components/auth/PrivateRoute'
 import Login from './auth/Login'
 import Register from './auth/Register'
 import LandingPage from './LandingPage'
@@ -11,7 +12,14 @@ function App() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
-      <Route path="/app" element={<StudyApp />} />
+      <Route
+        path="/app"
+        element={
+          <PrivateRoute>
+            <StudyApp />
+          </PrivateRoute>
+        }
+      />
       <Route path="/login" element={isAuthenticated ? <Navigate to="/app" replace /> : <Login />} />
       <Route path="/register" element={isAuthenticated ? <Navigate to="/app" replace /> : <Register />} />
 

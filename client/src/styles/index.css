@@ -1860,3 +1860,69 @@ button, input, textarea, select {
   background: rgba(19, 29, 34, 0.45);
   border: 0;
 }
+
+.ws-profile {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04); /* adjust for light mode if needed */
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ws-profile-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0; /* allows flex child to shrink below content width */
+}
+
+.ws-profile-avatar {
+  flex-shrink: 0;
+}
+
+.ws-profile-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.ws-profile-meta b,
+.ws-profile-meta small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.ws-profile-meta b {
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+.ws-profile-meta small {
+  font-size: 12px;
+  opacity: 0.65;
+  line-height: 1.3;
+}
+
+.ws-logout-btn {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ws-logout-btn:hover {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+}
