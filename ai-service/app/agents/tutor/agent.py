@@ -12,25 +12,27 @@ from app.schemas.agent import Citation, TutorOutput
 def _sigmoid_confidence(chunks: list[dict[str, Any]]) -> float:
     if not chunks:
         return 0.0
-    top_logit = float(chunks[0]["rerank_score"])
+    top_logit = float(chunks[0].get("rerank_score", 0.0))
     return round(1.0 / (1.0 + math.exp(-top_logit)), 3)
 
 
 async def run_tutor_agent(
-    question: str, chunks: list[dict[str, Any]]
+    question: str,
+    chunks: list[dict[str, Any]],
+    syllabus_text: str = "",
+    subject_name: str = "",
 ) -> dict[str, Any]:
-    if not chunks:
-        return {
-            "response": (
-                "I couldn't find matching notes in this course yet. "
-                "Upload lecture notes or try rephrasing your question."
-            ),
-            "citations": [],
-            "confidence": 0.0,
-            "suggestions": ["Upload lecture notes for this topic"],
-        }
-
     if not settings.GEMINI_API_KEY:
+        if not chunks:
+            return {
+                "response": (
+                    "I couldn't find matching notes in this subject yet. "
+                    "Upload lecture notes or try rephrasing your question."
+                ),
+                "citations": [],
+                "confidence": 0.0,
+                "suggestions": ["Upload lecture notes for this topic"],
+            }
         raise RuntimeError("Set GEMINI_API_KEY before calling the tutor.")
 
     llm = ChatGoogleGenerativeAI(
@@ -43,7 +45,14 @@ async def run_tutor_agent(
         await structured_llm.ainvoke(
             [
                 SystemMessage(content=SYSTEM_PROMPT),
-                HumanMessage(content=build_user_prompt(question, chunks)),
+                HumanMessage(
+                    content=build_user_prompt(
+                        question,
+                        chunks,
+                        syllabus_text=syllabus_text,
+                        subject_name=subject_name,
+                    )
+                ),
             ]
         )
     )

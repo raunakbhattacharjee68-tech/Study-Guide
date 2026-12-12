@@ -10,7 +10,13 @@ const userSchema = new mongoose.Schema({
   },
   password: {
     type: String,
-    required: true,
+    required: false,
+    select: false,
+  },
+  googleId: {
+    type: String,
+    unique: true,
+    sparse: true,
     select: false,
   },
   name: {
@@ -54,8 +60,6 @@ const userSchema = new mongoose.Schema({
   timestamps: true,
 })
 
-// Indexes
-userSchema.index({ email: 1 }, { unique: true })
 userSchema.index({ createdAt: -1 })
 
 export const User = mongoose.model('User', userSchema)

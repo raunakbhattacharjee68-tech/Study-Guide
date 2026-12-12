@@ -53,6 +53,16 @@ export function AuthProvider({ children }) {
     return user
   }
 
+  const loginWithGoogle = async (credential) => {
+    const response = await api.post('/auth/google', { credential })
+    const { user, token } = response.data
+    localStorage.setItem('token', token)
+    api.defaults.headers.common['Authorization'] = `Bearer ${token}`
+    setUser(user)
+    setIsAuthenticated(true)
+    return user
+  }
+
   const logout = () => {
     localStorage.removeItem('token')
     delete api.defaults.headers.common['Authorization']
@@ -70,6 +80,7 @@ export function AuthProvider({ children }) {
     loading,
     login,
     register,
+    loginWithGoogle,
     logout,
     updateUser,
     checkAuth,

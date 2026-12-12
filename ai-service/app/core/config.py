@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
+    INTERNAL_API_SECRET: str = ""
 
     API_V1_PREFIX: str = "/api/v1"
     ALLOWED_ORIGINS: List[str] = Field(
@@ -16,7 +17,6 @@ class Settings(BaseSettings):
     ALLOWED_HOSTS: List[str] = Field(default=["localhost", "127.0.0.1"])
 
     MONGODB_URI: str = ""
-    REDIS_URL: str = ""
     QDRANT_URL: str = ""
     QDRANT_API_KEY: str = ""
     QDRANT_COLLECTION: str = Field(
@@ -26,8 +26,11 @@ class Settings(BaseSettings):
 
     OPENAI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_FAST_MODEL: str = "llama-3.1-8b-instant"
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     LLM_MODEL: str = "gpt-4o-mini"
     FRONTIER_MODEL: str = "claude-3-5-sonnet-20241022"
     FAST_MODEL: str = "claude-3-5-haiku-20241022"
@@ -41,11 +44,17 @@ class Settings(BaseSettings):
     CHUNK_TOKENS: int = 500
     MAX_FILE_SIZE: int = 50 * 1024 * 1024
 
+    # Gemini PDF transcription (handles scanned, photographed, handwritten pages)
+    GEMINI_OCR_MODEL: str = ""  # empty -> falls back to GEMINI_MODEL
+    PDF_PAGES_PER_REQUEST: int = 5
+    PDF_PARSE_CONCURRENCY: int = 4
+
     DENSE_TOP_K: int = 10
     SPARSE_TOP_K: int = 10
     RERANK_TOP_K: int = 5
     HYBRID_ALPHA: float = 0.5
     RETRIEVAL_CONFIDENCE_THRESHOLD: float = 0.65
+    SYLLABUS_RELEVANCE_THRESHOLD: float = 0.22
 
     VERIFICATION_THRESHOLD: float = 0.85
     CITATION_REQUIRED: bool = True

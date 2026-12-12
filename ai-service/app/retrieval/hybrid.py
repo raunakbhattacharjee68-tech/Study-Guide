@@ -20,20 +20,32 @@ class HybridRetriever:
         self.reranker = reranker
 
     async def search(
-        self, query: str, user_id: str, course_id: str, top_k: int = 5
+        self,
+        query: str,
+        user_id: str,
+        course_id: str,
+        top_k: int = 5,
+        document_types: List[str] | None = None,
     ) -> List[dict]:
         dense_vec = await asyncio.to_thread(self.dense.embed_query, query)
 
-        tenant_filter = models.Filter(
-            must=[
+        must_conditions = [
+            models.FieldCondition(
+                key="user_id", match=models.MatchValue(value=user_id)
+            ),
+            models.FieldCondition(
+                key="course_id", match=models.MatchValue(value=course_id)
+            ),
+        ]
+        if document_types:
+            must_conditions.append(
                 models.FieldCondition(
-                    key="user_id", match=models.MatchValue(value=user_id)
-                ),
-                models.FieldCondition(
-                    key="course_id", match=models.MatchValue(value=course_id)
-                ),
-            ]
-        )
+                    key="document_type",
+                    match=models.MatchAny(any=document_types),
+                )
+            )
+
+        tenant_filter = models.Filter(must=must_conditions)
 
         candidate_limit = top_k * 3
         response = await self.qdrant.query_points(

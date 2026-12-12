@@ -15,6 +15,6 @@ function renderMath(text) {
   })
 }
 
-export default function MarkdownMathRenderer({ content = '' }) {
-  return <div className="prose prose-sm max-w-none text-slate-800">{renderMath(content)}</div>
+export default function MarkdownMathRenderer({ content = '', className = 'chat-markdown' }) {
+  return <div className={className}>{renderMath(content)}</div>
 }

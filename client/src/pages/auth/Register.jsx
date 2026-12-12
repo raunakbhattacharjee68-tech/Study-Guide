@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { AlertCircle, ArrowRight } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
-import { BookOpen, Mail, Lock, User, AlertCircle } from 'lucide-react'
-import clsx from 'clsx'
+import GoogleSignInButton from '../../components/auth/GoogleSignInButton'
 
 export default function Register() {
   const navigate = useNavigate()
@@ -10,152 +10,130 @@ export default function Register() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-
-    if (password !== confirmPassword) {
-      setError('Passwords do not match')
-      return
-    }
-
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters')
-      return
-    }
-
     setLoading(true)
-
     try {
       await register(name, email, password)
-      navigate('/dashboard')
+      navigate('/app')
     } catch (err) {
-      setError(err.response?.data?.error || 'Registration failed. Please try again.')
+      setError(err.response?.data?.error || 'Could not create account. Please try again.')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-secondary-50 dark:bg-secondary-900 px-4 py-12">
-      <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <Link to="/register" className="inline-flex items-center gap-2">
-            <div className="w-12 h-12 rounded-xl bg-primary-500 flex items-center justify-center">
-              <BookOpen className="w-7 h-7 text-white" />
-            </div>
-            <span className="text-2xl font-bold text-secondary-900 dark:text-white">StudyGroup AI</span>
-          </Link>
-          <p className="mt-4 text-secondary-600 dark:text-secondary-400">
-            Create your account to start preparing
+    <div className="auth-shell">
+      <aside className="auth-aside">
+        <Link className="wordmark wordmark--inv" to="/">
+          StudyGroup<span>AI</span>
+        </Link>
+        <div>
+          <h2>One focused workspace for every subject you take.</h2>
+          <p>
+            Add each subject with its plain-text syllabus, upload lecture notes and past papers,
+            and study with page-cited answers.
           </p>
         </div>
+        <span style={{ fontSize: 13, color: 'var(--p-inv-muted)' }}>
+          © {new Date().getFullYear()} StudyGroup AI
+        </span>
+      </aside>
 
-        {/* Form */}
-        <div className="bg-white dark:bg-secondary-800 rounded-2xl shadow-sm border border-secondary-200 dark:border-secondary-700 p-8">
+      <main className="auth-main">
+        <div className="auth-card">
+          <h1>Create account</h1>
+          <p>Start organizing your subjects, notes, and exam drills.</p>
+
+          <GoogleSignInButton text="signup_with" />
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              margin: '20px 0',
+              fontSize: 13,
+              color: 'var(--p-muted)',
+            }}
+          >
+            <span style={{ flex: 1, height: 1, background: 'var(--p-line)' }} />
+            <span>or sign up with email</span>
+            <span style={{ flex: 1, height: 1, background: 'var(--p-line)' }} />
+          </div>
+
           {error && (
-            <div className="mb-6 flex items-center gap-2 p-3 bg-danger-50 dark:bg-danger-900/30 border border-danger-200 dark:border-danger-800 rounded-lg text-danger-600 dark:text-danger-400 text-sm">
-              <AlertCircle className="w-5 h-5 flex-shrink-0" />
+            <div className="alert-box alert-box--err" role="alert">
+              <AlertCircle size={16} />
               <span>{error}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label htmlFor="name" className="block text-sm font-medium text-secondary-700 dark:text-secondary-300 mb-1.5">
-                Full Name
-              </label>
-              <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary-400" />
-                <input
-                  id="name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  className="w-full pl-10 pr-4 py-2.5 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-900 text-secondary-900 dark:text-white placeholder-secondary-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                  placeholder="John Doe"
-                />
-              </div>
+          <form onSubmit={handleSubmit}>
+            <div className="field-group">
+              <label htmlFor="name">Full name</label>
+              <input
+                id="name"
+                type="text"
+                className="field-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                required
+              />
             </div>
 
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-secondary-700 dark:text-secondary-300 mb-1.5">
-                Email
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary-400" />
-                <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="w-full pl-10 pr-4 py-2.5 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-900 text-secondary-900 dark:text-white placeholder-secondary-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                  placeholder="you@university.edu"
-                />
-              </div>
+            <div className="field-group">
+              <label htmlFor="email">Email</label>
+              <input
+                id="email"
+                type="email"
+                className="field-input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@university.edu"
+                required
+              />
             </div>
 
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-secondary-700 dark:text-secondary-300 mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary-400" />
-                <input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={8}
-                  className="w-full pl-10 pr-4 py-2.5 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-900 text-secondary-900 dark:text-white placeholder-secondary-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                  placeholder="••••••••"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-secondary-700 dark:text-secondary-300 mb-1.5">
-                Confirm Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary-400" />
-                <input
-                  id="confirmPassword"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  className="w-full pl-10 pr-4 py-2.5 border border-secondary-300 dark:border-secondary-600 rounded-lg bg-white dark:bg-secondary-900 text-secondary-900 dark:text-white placeholder-secondary-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                  placeholder="••••••••"
-                />
-              </div>
+            <div className="field-group">
+              <label htmlFor="password">Password</label>
+              <input
+                id="password"
+                type="password"
+                className="field-input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 6 characters"
+                minLength={6}
+                required
+              />
             </div>
 
             <button
               type="submit"
+              className="btn btn--primary"
               disabled={loading}
-              className="w-full py-2.5 bg-primary-500 text-white font-medium rounded-lg hover:bg-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-secondary-900 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              style={{ width: '100%', marginTop: 8 }}
             >
               {loading ? 'Creating account...' : 'Create account'}
+              {!loading && <ArrowRight size={16} className="btn-arrow" />}
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-secondary-600 dark:text-secondary-400">
+          <p style={{ marginTop: 20, marginBottom: 0, fontSize: 14, color: 'var(--p-muted)', textAlign: 'center' }}>
             Already have an account?{' '}
-            <Link to="/login" className="text-primary-500 hover:text-primary-600 font-medium">
+            <Link to="/login" style={{ color: 'var(--p-accent)', fontWeight: 500 }}>
               Sign in
             </Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   )
 }

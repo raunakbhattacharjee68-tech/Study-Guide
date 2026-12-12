@@ -8,6 +8,10 @@ export const authMiddleware = async (req, res, next) => {
       return res.status(401).json({ error: 'No token provided' })
     }
 
+    if (!process.env.JWT_SECRET) {
+      return res.status(503).json({ error: 'Authentication service is not configured' })
+    }
+
     const token = authHeader.split(' ')[1]
     const decoded = jwt.verify(token, process.env.JWT_SECRET)
 
@@ -36,6 +40,10 @@ export const optionalAuth = async (req, res, next) => {
     const authHeader = req.headers.authorization
     if (!authHeader?.startsWith('Bearer ')) {
       return next()
+    }
+
+    if (!process.env.JWT_SECRET) {
+      return res.status(503).json({ error: 'Authentication service is not configured' })
     }
 
     const token = authHeader.split(' ')[1]

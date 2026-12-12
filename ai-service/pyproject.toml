@@ -13,6 +13,8 @@ dependencies = [
     "langchain>=1.0.0",
     "langchain-core>=1.0.0",
     "langchain-google-genai>=4.5.0",
+    "langchain-groq>=1.2.0",
+    "google-genai>=1.0.0",
     "langgraph>=1.0.0",
     "langchain-anthropic>=1.7.0",
     "langchain-openai>=0.3.0",
@@ -22,12 +24,12 @@ dependencies = [
     "httpx>=0.26.0",
     "playwright>=1.40.0",
     "motor>=3.3.0",
-    "redis>=5.0.0",
     "structlog>=24.4.0",
 ]
 
 [dependency-groups]
 dev = [
+    "ipython>=9.19.1",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=4.1.0",
@@ -46,6 +48,7 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
@@ -61,6 +64,8 @@ strict = true
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B", "C4", "PTH"]
 ignore = ["E501", "B008"]
 

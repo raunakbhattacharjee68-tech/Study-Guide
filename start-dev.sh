@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # StudyGuide AI - Local Development Startup Script
-# Runs all three services natively (no Docker required)
+# Runs all three services
 # =============================================================================
 
 set -e
@@ -48,13 +48,6 @@ echo ""
 echo -e "${BLUE}━━━ Terminal 3: AI Service (Python + FastAPI) ━━━${NC}"
 echo "  cd ai-service && uvicorn app.main:app --reload --port 8000"
 echo "  → http://localhost:8000 (docs at /docs)"
-echo ""
-
-# Optional: Local databases
-echo -e "${BLUE}━━━ Optional: Local Databases (Docker) ━━━${NC}"
-echo "  docker run -d -p 27017:27017 --name mongodb mongo:7"
-echo "  docker run -d -p 6333:6333 -p 6334:6334 --name qdrant qdrant/qdrant:v1.9.0"
-echo "  docker run -d -p 6379:6379 --name redis redis:7-alpine"
 echo ""
 
 echo -e "${GREEN}✅ Setup complete! Open 3 terminals and run the commands above.${NC}"

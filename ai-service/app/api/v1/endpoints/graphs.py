@@ -1,9 +1,17 @@
 """LangGraph workflow endpoints"""
-from fastapi import APIRouter, BackgroundTasks
+from uuid import uuid4
+from fastapi import APIRouter, BackgroundTasks, Depends
 from typing import Dict, Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
+
+from app.core.dependencies import get_retriever
+from app.graphs.quiz_arena.graph import QuizArenaContext, quiz_arena_graph
+from app.graphs.study_room.graph import GraphContext, study_room_graph
+from app.graphs.study_room.state import session_store
+from app.retrieval.hybrid import HybridRetriever
 
 router = APIRouter()
+_graph_runs: Dict[str, Dict[str, Any]] = {}
 
 
 class GraphRunRequest(BaseModel):
@@ -34,15 +42,71 @@ class GraphStatus(BaseModel):
 async def run_study_room_graph(
     request: GraphRunRequest,
     background_tasks: BackgroundTasks,
+    retriever: HybridRetriever = Depends(get_retriever),
 ):
     """
     Execute the Study Room LangGraph workflow.
-    Nodes: Retrieve → Tutor → (Skeptic → Verify)* → Summarize
+    Nodes: Router -> (Retrieve -> Tutor) | (Skeptic -> Verify) -> Summarizer
     """
-    # TODO: Invoke study_room graph with LangGraph
+    run_id = f"run_{uuid4().hex[:12]}"
+    session_id = request.session_id or "default"
+    memory = session_store.get(request.user_id, request.course_id, session_id)
+    input_data = request.input_data
+    message = str(input_data.get("message") or input_data.get("question") or "")
+    action = str(input_data.get("action", "chat"))
+
+    try:
+        final_state = await study_room_graph.ainvoke(
+            {
+                "user_id": request.user_id,
+                "course_id": request.course_id,
+                "session_id": session_id,
+                "message": message,
+                "question": message,
+                "action": action,
+                "route": str(input_data.get("route", "auto")),
+                "topic": str(input_data.get("topic", "")),
+                "retrieved_chunks": [],
+                "response": "",
+                "citations": [],
+                "confidence": 0.0,
+                "suggestions": [],
+                "socratic_attempts": memory.socratic_attempts,
+                "mistake_log": list(memory.mistake_log),
+            },
+            context=GraphContext(retriever=retriever),
+        )
+        memory.socratic_attempts = int(
+            final_state.get("socratic_attempts", memory.socratic_attempts)
+        )
+        if "mistake_log" in final_state:
+            memory.mistake_log = list(final_state["mistake_log"])
+        _graph_runs[run_id] = {
+            "run_id": run_id,
+            "status": "completed",
+            "current_node": final_state.get("mode", "end"),
+            "progress": 1.0,
+            "result": {
+                "response": final_state.get("response", ""),
+                "mode": final_state.get("mode", ""),
+                "socratic_attempts": memory.socratic_attempts,
+                "mistake_count": len(memory.mistake_log),
+            },
+        }
+        status = "completed"
+    except Exception as exc:
+        _graph_runs[run_id] = {
+            "run_id": run_id,
+            "status": "failed",
+            "current_node": None,
+            "progress": 1.0,
+            "error": str(exc),
+        }
+        status = "failed"
+
     return GraphRunResponse(
-        run_id="run_placeholder",
-        status="started",
+        run_id=run_id,
+        status=status,
         graph_name="study_room",
     )
 
@@ -52,15 +116,61 @@ async def run_study_room_graph(
 async def run_quiz_arena_graph(
     request: GraphRunRequest,
     background_tasks: BackgroundTasks,
+    retriever: HybridRetriever = Depends(get_retriever),
 ):
     """
     Execute the Quiz Arena LangGraph workflow.
     Nodes: PYQ Ranker → Quizmaster → Verify → Mastery Update
     """
-    # TODO: Invoke quiz_arena graph with LangGraph
+    run_id = f"run_{uuid4().hex[:12]}"
+    input_data = request.input_data
+    try:
+        final_state = await quiz_arena_graph.ainvoke(
+            {
+                "user_id": request.user_id,
+                "course_id": request.course_id,
+                "session_id": request.session_id or "default",
+                "action": str(input_data.get("action", "generate")),
+                "topic": str(input_data.get("topic", "")),
+                "num_questions": int(input_data.get("num_questions", 5)),
+                "topic_stats": input_data.get("topic_stats"),
+                "adjacency_list": input_data.get("adjacency_list"),
+                "submissions": input_data.get("submissions", []),
+            },
+            context=QuizArenaContext(retriever=retriever),
+        )
+        drill_result = final_state.get("drill_result")
+        _graph_runs[run_id] = {
+            "run_id": run_id,
+            "status": "completed",
+            "current_node": "update_mastery"
+            if input_data.get("action") == "grade"
+            else "generate",
+            "progress": 1.0,
+            "result": {
+                "ranked_topics": [
+                    t.model_dump() for t in final_state.get("ranked_topics", [])
+                ],
+                "questions": [
+                    q.model_dump() for q in final_state.get("questions", [])
+                ],
+                "drill_result": drill_result.model_dump() if drill_result else None,
+            },
+        }
+        status = "completed"
+    except Exception as exc:
+        _graph_runs[run_id] = {
+            "run_id": run_id,
+            "status": "failed",
+            "current_node": None,
+            "progress": 1.0,
+            "error": str(exc),
+        }
+        status = "failed"
+
     return GraphRunResponse(
-        run_id="run_placeholder",
-        status="started",
+        run_id=run_id,
+        status=status,
         graph_name="quiz_arena",
     )
 
@@ -104,12 +214,13 @@ async def run_mastery_update_graph(
 @router.get("/runs/{run_id}", response_model=GraphStatus)
 async def get_graph_run_status(run_id: str):
     """Get the status of a graph run"""
-    # TODO: Fetch from Redis/MongoDB
+    if run_id in _graph_runs:
+        return GraphStatus(**_graph_runs[run_id])
     return GraphStatus(
         run_id=run_id,
-        status="running",
-        current_node="tutor",
-        progress=0.5,
+        status="not_found",
+        current_node=None,
+        progress=0.0,
     )
 
 

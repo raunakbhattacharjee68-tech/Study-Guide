@@ -21,7 +21,6 @@ const courseSchema = new mongoose.Schema({
   },
   code: {
     type: String,
-    required: true,
     trim: true,
     maxlength: 20,
   },
@@ -29,6 +28,12 @@ const courseSchema = new mongoose.Schema({
     type: String,
     trim: true,
     maxlength: 2000,
+  },
+  syllabusText: {
+    type: String,
+    trim: true,
+    default: '',
+    maxlength: 50000,
   },
   syllabus: [syllabusTopicSchema],
   isActive: {
@@ -52,6 +57,12 @@ const courseSchema = new mongoose.Schema({
 
 // Indexes
 courseSchema.index({ userId: 1, createdAt: -1 })
-courseSchema.index({ userId: 1, code: 1 }, { unique: true })
+courseSchema.index(
+  { userId: 1, code: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { code: { $type: 'string', $ne: '' } },
+  }
+)
 
 export const Course = mongoose.model('Course', courseSchema)
