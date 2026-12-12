@@ -1,14 +1,22 @@
 import crypto from 'crypto'
+import { Course } from '../models/Course.js'
 import { Document } from '../models/Document.js'
 import { forwardPdf } from '../services/aiProxyService.js'
 
 export async function getCourseDocumentReadiness(userId, courseId) {
-  const docs = await Document.find(
-    { userId, courseId, status: { $ne: 'failed' } },
-    { type: 1 }
-  )
+  const [course, docs] = await Promise.all([
+    Course.findOne({ _id: courseId, userId }, { syllabusText: 1, syllabus: 1, name: 1 }),
+    Document.find(
+      { userId, courseId, status: { $ne: 'failed' } },
+      { type: 1 }
+    ),
+  ])
   const types = new Set(docs.map((d) => d.type))
-  const hasSyllabus = types.has('syllabus')
+  const hasSyllabus = Boolean(
+    (course?.syllabusText && course.syllabusText.trim().length > 0) ||
+    (Array.isArray(course?.syllabus) && course.syllabus.length > 0) ||
+    types.has('syllabus')
+  )
   const hasNotes = types.has('notes')
   const hasPyq = types.has('pyq')
 
@@ -39,7 +47,17 @@ export async function uploadDocuments(req, res, next) {
       return res.status(400).json({ error: 'No files uploaded' })
     }
     if (!courseId) {
-      return res.status(400).json({ error: 'courseId is required' })
+      return res.status(400).json({ error: 'Subject (courseId) is required' })
+    }
+    if (type === 'syllabus') {
+      return res.status(400).json({
+        error: 'Syllabus must be entered as text on the subject, not uploaded as a PDF.',
+      })
+    }
+
+    const subject = await Course.findOne({ _id: courseId, userId: req.userId }, { _id: 1 })
+    if (!subject) {
+      return res.status(404).json({ error: 'Subject not found' })
     }
 
     const seenHashes = new Set()
@@ -76,7 +94,7 @@ export async function uploadDocuments(req, res, next) {
 
       seenHashes.add(fileHash)
 
-      const needsAiExtraction = ['notes', 'syllabus', 'pyq'].includes(type)
+      const needsAiExtraction = ['notes', 'pyq'].includes(type)
 
       let doc
       try {
@@ -183,6 +201,10 @@ export async function listDocuments(req, res, next) {
 
 export async function getReadiness(req, res, next) {
   try {
+    const course = await Course.findOne({ _id: req.params.courseId, userId: req.userId })
+    if (!course) {
+      return res.status(404).json({ error: 'Subject not found' })
+    }
     const readiness = await getCourseDocumentReadiness(req.userId, req.params.courseId)
     res.json(readiness)
   } catch (error) {

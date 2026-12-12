@@ -54,7 +54,9 @@ async def init_mongodb() -> AsyncIOMotorClient | None:
 
     # Create indexes
     await db.users.create_index("email", unique=True)
-    await db.mastery.create_index([("user_id", 1), ("topic_id", 1)], unique=True)
+    await db.masteries.create_index(
+        [("userId", 1), ("courseId", 1), ("topicId", 1)], unique=True
+    )
     await db.prerequisite_graphs.create_index([("course_id", 1), ("topic_id", 1)])
     await db.quiz_attempts.create_index([("user_id", 1), ("created_at", -1)])
     await db.ingestion_jobs.create_index([("user_id", 1), ("status", 1)])

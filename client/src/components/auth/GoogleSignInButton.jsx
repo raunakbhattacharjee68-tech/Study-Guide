@@ -55,22 +55,23 @@ export default function GoogleSignInButton({ text = 'signin_with' }) {
     }
   }, [loading, loginWithGoogle, navigate])
 
-  credentialHandlerRef.current = handleCredential
+  useEffect(() => {
+    credentialHandlerRef.current = handleCredential
+  }, [handleCredential])
 
   useEffect(() => {
     let active = true
+    const container = buttonRef.current
 
     if (!clientId) {
-      setError('Google sign-in is not configured. Set VITE_GOOGLE_CLIENT_ID to enable it.')
       return () => {
         active = false
       }
     }
 
-    setError('')
     loadGoogleIdentity()
       .then(() => {
-        if (!active || !buttonRef.current) return
+        if (!active || !container) return
 
         window.google.accounts.id.initialize({
           client_id: clientId,
@@ -81,15 +82,15 @@ export default function GoogleSignInButton({ text = 'signin_with' }) {
           },
         })
 
-        buttonRef.current.replaceChildren()
-        window.google.accounts.id.renderButton(buttonRef.current, {
+        container.replaceChildren()
+        window.google.accounts.id.renderButton(container, {
           type: 'standard',
           theme: 'outline',
           size: 'large',
           text,
           shape: 'rectangular',
           logo_alignment: 'left',
-          width: Math.min(360, Math.max(200, Math.floor(buttonRef.current.clientWidth))),
+          width: Math.min(360, Math.max(200, Math.floor(container.clientWidth))),
         })
       })
       .catch((loadError) => {
@@ -98,15 +99,19 @@ export default function GoogleSignInButton({ text = 'signin_with' }) {
 
     return () => {
       active = false
-      buttonRef.current?.replaceChildren()
+      container?.replaceChildren()
     }
   }, [clientId, text])
+
+  const displayError = !clientId
+    ? 'Google sign-in is not configured. Set VITE_GOOGLE_CLIENT_ID to enable it.'
+    : error
 
   return (
     <div className="google-signin">
       <div ref={buttonRef} className="google-signin-control" aria-busy={loading} />
       {loading && <span className="google-signin-status" role="status">Signing in...</span>}
-      {error && <span className="google-signin-error" role="alert">{error}</span>}
+      {displayError && <span className="google-signin-error" role="alert">{displayError}</span>}
     </div>
   )
 }

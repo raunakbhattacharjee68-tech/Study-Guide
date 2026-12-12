@@ -130,7 +130,7 @@ class SummarizerLLMOutput(BaseModel):
 class AgentRequest(BaseModel):
     user_id: str
     course_id: str
-    message: str
+    message: str = Field(min_length=1)
     session_id: str | None = None
     context: dict[str, Any] | None = None
 

@@ -2,9 +2,10 @@ import { z } from 'zod'
 
 export const createCourseSchema = z.object({
   body: z.object({
-    name: z.string().min(1).max(200),
-    code: z.string().min(1).max(20),
-    description: z.string().optional(),
+    name: z.string().trim().min(1, 'Subject name is required').max(200),
+    syllabusText: z.string().trim().min(1, 'Syllabus text is required').max(50000),
+    code: z.string().trim().max(20).optional(),
+    description: z.string().trim().max(2000).optional(),
     syllabus: z.array(z.object({
       topic: z.string(),
       subtopics: z.array(z.string()).optional(),
@@ -15,8 +16,10 @@ export const createCourseSchema = z.object({
 
 export const updateCourseSchema = z.object({
   body: z.object({
-    name: z.string().min(1).max(200).optional(),
-    description: z.string().optional(),
+    name: z.string().trim().min(1).max(200).optional(),
+    syllabusText: z.string().trim().min(1).max(50000).optional(),
+    code: z.string().trim().max(20).optional(),
+    description: z.string().trim().max(2000).optional(),
     syllabus: z.array(z.object({
       topic: z.string(),
       subtopics: z.array(z.string()).optional(),

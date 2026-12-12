@@ -1,8 +1,9 @@
 """Hybrid Web Layer: Tavily + Jina Reader (Fast Path) + Browserless Playwright (Deep Path)"""
 import structlog
 from typing import Optional, List, Dict, Any
+from urllib.parse import urlparse
 import httpx
-from playwright.async_api import async_playwright, Browser, BrowserContext
+from playwright.async_api import async_playwright, Browser, BrowserContext, Playwright
 
 from app.core.config import settings
 
@@ -11,6 +12,7 @@ logger = structlog.get_logger()
 # Global clients
 _tavily_client: Optional[httpx.AsyncClient] = None
 _jina_client: Optional[httpx.AsyncClient] = None
+_playwright: Optional[Playwright] = None
 _browser: Optional[Browser] = None
 _browser_context: Optional[BrowserContext] = None
 
@@ -44,16 +46,23 @@ async def init_web_clients():
 
 async def close_web_clients():
     """Close all web clients"""
-    global _tavily_client, _jina_client, _browser, _browser_context
+    global _tavily_client, _jina_client, _playwright, _browser, _browser_context
 
     if _tavily_client:
         await _tavily_client.aclose()
+        _tavily_client = None
     if _jina_client:
         await _jina_client.aclose()
+        _jina_client = None
     if _browser_context:
         await _browser_context.close()
+        _browser_context = None
     if _browser:
         await _browser.close()
+        _browser = None
+    if _playwright:
+        await _playwright.stop()
+        _playwright = None
 
     logger.info("Web clients closed")
 
@@ -87,7 +96,10 @@ async def tavily_search(
     response.raise_for_status()
     data = response.json()
 
-    return data.get("results", [])
+    results = data.get("results", [])
+    if results and data.get("answer") is not None:
+        results[0].setdefault("answer", data.get("answer"))
+    return results
 
 
 async def tavily_qna_search(query: str) -> Dict[str, Any]:
@@ -130,7 +142,7 @@ async def jina_summarize(url: str) -> Dict[str, Any]:
 
 async def get_browser_context() -> BrowserContext:
     """Lazy-initialize browser context via Browserless CDP."""
-    global _browser, _browser_context
+    global _playwright, _browser, _browser_context
 
     if _browser_context:
         return _browser_context
@@ -140,8 +152,8 @@ async def get_browser_context() -> BrowserContext:
 
     cdp_url = f"{settings.BROWSERLESS_WS_URL}?token={settings.BROWSERLESS_TOKEN}"
 
-    playwright = await async_playwright().start()
-    _browser = await playwright.chromium.connect_over_cdp(cdp_url)
+    _playwright = await async_playwright().start()
+    _browser = await _playwright.chromium.connect_over_cdp(cdp_url)
     _browser_context = await _browser.new_context(
         viewport={"width": 1280, "height": 720},
         user_agent="Mozilla/5.0 (compatible; StudyGuide-AI/1.0; +https://studyguide.ai/bot)",
@@ -161,12 +173,12 @@ async def scrape_dynamic_page(
     Scrape a dynamic JS-heavy page via Browserless CDP.
     Used by Quizmaster for interactive practice portals (5% of cases).
     """
-    # Check whitelist
-    allowed = False
-    for domain in settings.DYNAMIC_SCRAPE_WHITELIST:
-        if domain in url:
-            allowed = True
-            break
+    # Check whitelist using parsed hostname to prevent URL substring bypasses
+    hostname = (urlparse(url).hostname or "").lower()
+    allowed = any(
+        hostname == domain.lower() or hostname.endswith(f".{domain.lower()}")
+        for domain in settings.DYNAMIC_SCRAPE_WHITELIST
+    )
     if not allowed:
         raise ValueError(f"Domain not in whitelist for dynamic scraping: {url}")
 

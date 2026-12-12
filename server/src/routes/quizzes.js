@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import { authMiddleware } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import { createQuizSchema, submitQuizSchema } from '../validators/quizValidator.js'
 import {
@@ -12,10 +11,10 @@ import {
 
 const router = Router()
 
-router.post('/', authMiddleware, validate(createQuizSchema), createQuiz)
-router.get('/:quizId', authMiddleware, getQuizById)
-router.get('/', authMiddleware, listQuizzes)
-router.post('/:quizId/submit', authMiddleware, validate(submitQuizSchema), submitQuiz)
-router.get('/:quizId/results', authMiddleware, getQuizResults)
+router.post('/', validate(createQuizSchema), createQuiz)
+router.get('/:quizId', getQuizById)
+router.get('/', listQuizzes)
+router.post('/:quizId/submit', validate(submitQuizSchema), submitQuiz)
+router.get('/:quizId/results', getQuizResults)
 
 export default router

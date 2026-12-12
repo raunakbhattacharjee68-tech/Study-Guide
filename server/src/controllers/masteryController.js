@@ -61,7 +61,7 @@ export async function getExamPriority(req, res, next) {
     const readiness = await getCourseDocumentReadiness(req.userId, req.params.courseId)
     if (!readiness.mode2Ready) {
       return res.status(400).json({
-        error: 'Upload a syllabus, at least one note, and at least one PYQ before using Mode 2.',
+        error: 'Add a text syllabus to this subject, upload at least one note, and upload at least one PYQ before using Exam & Quiz Arena.',
         readiness,
       })
     }

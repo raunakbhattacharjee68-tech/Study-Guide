@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockForwardPdf = vi.fn()
+const mockCourseFindOne = vi.fn()
 const mockFindOne = vi.fn()
 const mockCreate = vi.fn()
 const mockFind = vi.fn()
@@ -15,6 +16,12 @@ vi.mock('../src/middleware/auth.js', () => ({
 
 vi.mock('../src/services/aiProxyService.js', () => ({
   forwardPdf: (...args) => mockForwardPdf(...args),
+}))
+
+vi.mock('../src/models/Course.js', () => ({
+  Course: {
+    findOne: (...args) => mockCourseFindOne(...args),
+  },
 }))
 
 vi.mock('../src/models/Document.js', () => ({
@@ -70,6 +77,7 @@ async function callUpload({ courseId = 'course-1', type = 'notes', files }) {
 describe('POST /api/documents/upload', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockCourseFindOne.mockResolvedValue({ _id: 'course-1', name: 'OS', syllabusText: 'Unit 1: Processes' })
     mockFind.mockResolvedValue([{ type: 'notes' }])
   })
 
@@ -158,5 +166,18 @@ describe('POST /api/documents/upload', () => {
         existingDocumentId: 'existing-doc',
       },
     ])
+  })
+
+  it('rejects syllabus PDF uploads with 400', async () => {
+    const pdfBytes = Buffer.from('%PDF-1.4 syllabus content')
+    const { status, body } = await callUpload({
+      type: 'syllabus',
+      files: [{ name: 'syllabus.pdf', content: pdfBytes }],
+    })
+
+    expect(status).toBe(400)
+    expect(body.error).toMatch(/text/i)
+    expect(mockCreate).not.toHaveBeenCalled()
+    expect(mockForwardPdf).not.toHaveBeenCalled()
   })
 })

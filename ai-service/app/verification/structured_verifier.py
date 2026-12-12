@@ -153,7 +153,8 @@ async def verify_claim(
     # Notes were empty, low-confidence, or unclear -> Tavily fallback
     try:
         web_results = await tavily_search(claim, max_results=3)
-    except RuntimeError:
+    except Exception as exc:
+        logger.warning("Tavily fallback failed", error=str(exc))
         web_results = []
 
     if web_results:

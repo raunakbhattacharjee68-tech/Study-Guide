@@ -62,30 +62,21 @@ async def _search_notes_scoped_by_syllabus(
     user_id: str,
     course_id: str,
     top_k: int = 5,
+    syllabus_text: str = "",
 ) -> list[dict[str, Any]]:
-    """Query syllabus chunks first, then search notes scoped to those syllabus topics."""
+    """Search subject notes scoped to the subject's text syllabus."""
     supports_doc_types = (
         "document_types" in inspect.signature(retriever.search).parameters
     )
+    scoped_query = query
+    clean_syllabus = (syllabus_text or "").strip()
+    if clean_syllabus:
+        scoped_query = f"{query}\nSyllabus scope: {clean_syllabus[:600]}"
+
     if not supports_doc_types:
         return await retriever.search(
-            query=query, user_id=user_id, course_id=course_id, top_k=top_k
+            query=scoped_query, user_id=user_id, course_id=course_id, top_k=top_k
         )
-
-    syllabus_chunks = await retriever.search(
-        query=query,
-        user_id=user_id,
-        course_id=course_id,
-        top_k=3,
-        document_types=["syllabus"],
-    )
-    scoped_query = query
-    if syllabus_chunks:
-        syllabus_terms = " ".join(
-            chunk.get("text", "")[:200] for chunk in syllabus_chunks if chunk.get("text")
-        ).strip()
-        if syllabus_terms:
-            scoped_query = f"{query}\nSyllabus scope: {syllabus_terms}"
 
     return await retriever.search(
         query=scoped_query,
@@ -107,6 +98,7 @@ async def retrieve_node(
         user_id=user_id,
         course_id=course_id,
         top_k=5,
+        syllabus_text=state.get("syllabus_text", ""),
     )
     return {"retrieved_chunks": chunks}
 
@@ -122,6 +114,8 @@ async def tutor_node(state: StudyRoomState) -> dict[str, Any]:
     result = await run_tutor_agent(
         question=query,
         chunks=state.get("retrieved_chunks", []),
+        syllabus_text=state.get("syllabus_text", ""),
+        subject_name=state.get("subject_name", ""),
     )
     result["mode"] = "tutor"
     return result

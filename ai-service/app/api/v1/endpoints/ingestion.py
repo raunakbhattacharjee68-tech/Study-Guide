@@ -13,10 +13,12 @@ from fastapi import (
 from pydantic import BaseModel
 import structlog
 
+from app.core.database import get_mongodb_client
 from app.ingestion.indexer import index_pdf
 from app.ingestion.topic_extractor import (
     count_and_update_pyq_frequencies,
     extract_and_seed_syllabus_topics,
+    to_object_id,
 )
 
 logger = structlog.get_logger()
@@ -82,9 +84,19 @@ def _record_upload(user_id: str, course_id: str, document_type: str) -> None:
     _course_uploads.setdefault(key, set()).add(document_type)
 
 
-def get_course_readiness(user_id: str, course_id: str) -> dict:
-    uploaded = _course_uploads.get((user_id, course_id), set())
-    has_syllabus = "syllabus" in uploaded
+def get_course_readiness(
+    user_id: str,
+    course_id: str,
+    *,
+    has_text_syllabus: bool = False,
+    uploaded_types: set[str] | None = None,
+) -> dict:
+    uploaded = (
+        uploaded_types
+        if uploaded_types is not None
+        else _course_uploads.get((user_id, course_id), set())
+    )
+    has_syllabus = has_text_syllabus or ("syllabus" in uploaded)
     has_notes = "notes" in uploaded
     has_pyq = "pyq" in uploaded
     missing_mode1 = [
@@ -112,6 +124,49 @@ def get_course_readiness(user_id: str, course_id: str) -> dict:
         "missing_for_mode1": missing_mode1,
         "missing_for_mode2": missing_mode2,
     }
+
+
+async def resolve_course_readiness(user_id: str, course_id: str) -> dict:
+    """Compute readiness using MongoDB text syllabus + uploaded documents when available."""
+    has_text_syllabus = False
+    uploaded_types = set(_course_uploads.get((user_id, course_id), set()))
+
+    client = get_mongodb_client()
+    if client is not None:
+        try:
+            db = client.get_database()
+            u_candidates: list[object] = [user_id, to_object_id(user_id)]
+            c_candidates: list[object] = [course_id, to_object_id(course_id)]
+            course = await db.courses.find_one(
+                {"_id": {"$in": c_candidates}, "userId": {"$in": u_candidates}},
+                {"syllabusText": 1, "syllabus": 1},
+            )
+            if course:
+                syllabus_text = str(course.get("syllabusText") or "").strip()
+                syllabus_list = course.get("syllabus") or []
+                has_text_syllabus = bool(syllabus_text) or bool(syllabus_list)
+
+            docs = await db.documents.find(
+                {
+                    "userId": {"$in": u_candidates},
+                    "courseId": {"$in": c_candidates},
+                    "status": {"$ne": "failed"},
+                },
+                {"type": 1},
+            ).to_list(length=100)
+            for doc in docs:
+                doc_type = doc.get("type")
+                if isinstance(doc_type, str):
+                    uploaded_types.add(doc_type)
+        except Exception as exc:
+            logger.warning("MongoDB readiness lookup failed", error=str(exc))
+
+    return get_course_readiness(
+        user_id,
+        course_id,
+        has_text_syllabus=has_text_syllabus,
+        uploaded_types=uploaded_types,
+    )
 
 
 async def _handle_pdf_upload(
@@ -179,8 +234,9 @@ async def _handle_pdf_upload(
             logger.warning("Syllabus topic extraction skipped", error=str(exc))
     elif document_type == "pyq":
         try:
+            parsed_text = indexed.get("parsed_text") if isinstance(indexed, dict) else None
             pyq_counts = await count_and_update_pyq_frequencies(
-                pdf_bytes, user_id, course_id
+                pdf_bytes, user_id, course_id, parsed_text=parsed_text
             )
         except Exception as exc:
             logger.warning("PYQ frequency counting skipped", error=str(exc))
@@ -197,7 +253,7 @@ async def _handle_pdf_upload(
         "out_of_syllabus_filtered": out_of_syllabus_filtered,
         "topics_seeded": len(seeded_topics),
         "pyq_topic_counts": pyq_counts,
-        "readiness": get_course_readiness(user_id, course_id),
+        "readiness": await resolve_course_readiness(user_id, course_id),
     }
 
 
@@ -223,9 +279,10 @@ async def upload_syllabus(
     course_id: str = Form(...),
     document_id: str = Form(default=""),
 ):
-    """Index one syllabus PDF into the tenant-scoped Qdrant collection."""
-    return await _handle_pdf_upload(
-        request, file, user_id, course_id, document_id, "syllabus"
+    """Reject PDF syllabus uploads; syllabi are entered as text on each subject."""
+    raise HTTPException(
+        status_code=400,
+        detail="Syllabus must be entered as text on the subject, not uploaded as a PDF.",
     )
 
 
@@ -245,5 +302,5 @@ async def upload_pyq(
 
 @router.get("/readiness/{user_id}/{course_id}")
 async def course_readiness(user_id: str, course_id: str):
-    """Return whether syllabus, notes, and PYQs are uploaded for Mode 1 and Mode 2."""
-    return get_course_readiness(user_id, course_id)
+    """Return whether text syllabus, notes, and PYQs are present for Mode 1 and Mode 2."""
+    return await resolve_course_readiness(user_id, course_id)

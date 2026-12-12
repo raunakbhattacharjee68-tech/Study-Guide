@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import { authMiddleware } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import { createCourseSchema, updateCourseSchema } from '../validators/courseValidator.js'
 import {
@@ -12,10 +11,11 @@ import {
 
 const router = Router()
 
-router.post('/', authMiddleware, validate(createCourseSchema), createCourse)
-router.get('/', authMiddleware, listCourses)
-router.get('/:courseId', authMiddleware, getCourseById)
-router.patch('/:courseId', authMiddleware, validate(updateCourseSchema), updateCourse)
-router.delete('/:courseId', authMiddleware, deleteCourse)
+router.post('/', validate(createCourseSchema), createCourse)
+router.get('/', listCourses)
+router.get('/:courseId', getCourseById)
+router.patch('/:courseId', validate(updateCourseSchema), updateCourse)
+router.put('/:courseId', validate(updateCourseSchema), updateCourse)
+router.delete('/:courseId', deleteCourse)
 
 export default router

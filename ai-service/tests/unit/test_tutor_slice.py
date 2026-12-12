@@ -162,7 +162,8 @@ def test_tutor_prompt_wraps_chunks_and_confidence_uses_top_score():
 
 
 @pytest.mark.asyncio
-async def test_tutor_returns_helpful_message_without_chunks():
+async def test_tutor_returns_helpful_message_without_chunks(monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
     result = await run_tutor_agent("Explain this topic", [])
 
     assert "couldn't find matching notes" in result["response"]
@@ -212,7 +213,8 @@ async def test_tutor_maps_model_citations_to_retrieved_chunks(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_study_room_graph_injects_retriever_context():
+async def test_study_room_graph_injects_retriever_context(monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
     class EmptyRetriever:
         async def search(
             self, query: str, user_id: str, course_id: str, top_k: int = 5
@@ -292,7 +294,21 @@ async def test_study_room_graph_scopes_notes_by_syllabus(
                 }
             ]
 
-    async def fake_tutor(question: str, chunks: list[dict[str, Any]]) -> dict[str, Any]:
+    tutor_calls: list[dict[str, Any]] = []
+
+    async def fake_tutor(
+        question: str,
+        chunks: list[dict[str, Any]],
+        syllabus_text: str = "",
+        subject_name: str = "",
+    ) -> dict[str, Any]:
+        tutor_calls.append(
+            {
+                "question": question,
+                "syllabus_text": syllabus_text,
+                "subject_name": subject_name,
+            }
+        )
         return {
             "response": "AIMD explained",
             "citations": [],
@@ -306,6 +322,8 @@ async def test_study_room_graph_scopes_notes_by_syllabus(
         {
             "user_id": "u1",
             "course_id": "c1",
+            "subject_name": "Computer Networks",
+            "syllabus_text": "Module 2: TCP Congestion Control",
             "question": "Explain congestion control",
             "retrieved_chunks": [],
             "response": "",
@@ -316,8 +334,37 @@ async def test_study_room_graph_scopes_notes_by_syllabus(
         context=GraphContext(retriever=cast(HybridRetriever, ScopedRetriever())),
     )
 
-    assert len(calls) == 2
-    assert calls[0]["document_types"] == ["syllabus"]
-    assert calls[1]["document_types"] == ["notes"]
-    assert "TCP Congestion Control" in calls[1]["query"]
+    assert len(calls) == 1
+    assert calls[0]["document_types"] == ["notes"]
+    assert "TCP Congestion Control" in calls[0]["query"]
+    assert tutor_calls[0]["syllabus_text"] == "Module 2: TCP Congestion Control"
+    assert tutor_calls[0]["subject_name"] == "Computer Networks"
     assert final_state["response"] == "AIMD explained"
+
+
+
+@pytest.mark.asyncio
+async def test_tutor_answers_with_own_knowledge_when_notes_are_empty(monkeypatch):
+    class StructuredLLM:
+        async def ainvoke(self, messages):
+            return {
+                "answer": "A Bloom filter is a space-efficient probabilistic data structure.",
+                "cited_chunk_indices": [],
+                "follow_up_suggestions": ["How do false positives happen in Bloom filters?"],
+            }
+
+    class GeminiModel:
+        def __init__(self, **kwargs):
+            pass
+
+        def with_structured_output(self, schema, method):
+            return StructuredLLM()
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(tutor_agent, "ChatGoogleGenerativeAI", GeminiModel)
+
+    result = await run_tutor_agent("How do Bloom filters work?", [])
+
+    assert "Bloom filter" in result["response"]
+    assert result["citations"] == []
+    assert result["confidence"] == 0.0

@@ -64,11 +64,14 @@ async def tutor_endpoint(
     payload: AgentRequest,
     retriever: HybridRetriever = Depends(get_retriever),
 ) -> AgentResponse:
+    ctx = payload.context or {}
     try:
         final_state = await study_room_graph.ainvoke(
             {
                 "user_id": payload.user_id,
                 "course_id": payload.course_id,
+                "subject_name": str(ctx.get("subject_name", "")),
+                "syllabus_text": str(ctx.get("syllabus_text", "")),
                 "question": payload.message,
                 "retrieved_chunks": [],
                 "response": "",
@@ -142,6 +145,8 @@ async def study_room_endpoint(
                 "user_id": payload.user_id,
                 "course_id": payload.course_id,
                 "session_id": session_id,
+                "subject_name": str(ctx.get("subject_name", "")),
+                "syllabus_text": str(ctx.get("syllabus_text", "")),
                 "message": payload.message,
                 "question": payload.message,
                 "action": action,
@@ -220,6 +225,8 @@ async def quizmaster_agent(
             topic=topic,
             retriever=retriever,
             num_questions=num_questions,
+            syllabus_text=str(ctx.get("syllabus_text", "")),
+            subject_name=str(ctx.get("subject_name", "")),
         )
         return {
             "agent": "quizmaster",

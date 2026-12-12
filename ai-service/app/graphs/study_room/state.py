@@ -10,6 +10,8 @@ class StudyRoomState(TypedDict, total=False):
     user_id: Required[str]
     course_id: Required[str]
     session_id: str
+    subject_name: str
+    syllabus_text: str
     question: str
     message: str
     action: str  # "chat" | "wrap_up"

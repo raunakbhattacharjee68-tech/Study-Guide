@@ -224,4 +224,5 @@ async def index_pdf(
         "file_hash": file_hash,
         "duplicate": False,
         "out_of_syllabus_filtered": filtered_out,
+        "parsed_text": "\n".join(chunk["text"] for chunk in chunks),
     }

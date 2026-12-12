@@ -15,7 +15,9 @@ export const upload = multer({
     if (ALLOWED_TYPES.includes(file.mimetype)) {
       cb(null, true)
     } else {
-      cb(new Error('Invalid file type. Supported: PDF, DOCX, TXT, MD, TEX'))
+      const err = new Error('Invalid file type. Supported: PDF, DOCX, TXT, MD, TEX')
+      err.status = 400
+      cb(err)
     }
   },
 })

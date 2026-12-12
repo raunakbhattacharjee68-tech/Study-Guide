@@ -54,18 +54,20 @@ async def test_upload_notes_syllabus_pyq_and_readiness(
     assert initial["missing_for_mode1"] == ["syllabus", "notes"]
     assert initial["missing_for_mode2"] == ["syllabus", "notes", "pyq"]
 
-    # 1. Upload syllabus only -> Mode 1 still not ready (needs notes)
-    syllabus_res = await upload_syllabus(
-        request=fake_request,
-        file=UploadFile(filename="syllabus.pdf", file=BytesIO(b"%PDF-1.4 syllabus")),
-        user_id="u1",
-        course_id="c1",
-    )
-    assert syllabus_res["document_type"] == "syllabus"
-    assert syllabus_res["readiness"]["mode1_ready"] is False
-    assert syllabus_res["readiness"]["mode2_ready"] is False
+    # 1. Uploading syllabus as PDF is rejected (syllabus must be text on subject)
+    from fastapi import HTTPException
 
-    # 2. Upload notes -> Mode 1 ready, Mode 2 still waiting for PYQ
+    with pytest.raises(HTTPException) as exc_info:
+        await upload_syllabus(
+            request=fake_request,
+            file=UploadFile(filename="syllabus.pdf", file=BytesIO(b"%PDF-1.4 syllabus")),
+            user_id="u1",
+            course_id="c1",
+        )
+    assert exc_info.value.status_code == 400
+    assert "text" in exc_info.value.detail.lower()
+
+    # 2. Upload notes -> notes indexed
     notes_res = await upload_notes(
         request=fake_request,
         file=UploadFile(filename="notes.pdf", file=BytesIO(b"%PDF-1.4 notes")),
@@ -73,11 +75,9 @@ async def test_upload_notes_syllabus_pyq_and_readiness(
         course_id="c1",
     )
     assert notes_res["document_type"] == "notes"
-    assert notes_res["readiness"]["mode1_ready"] is True
-    assert notes_res["readiness"]["mode2_ready"] is False
-    assert notes_res["readiness"]["missing_for_mode2"] == ["pyq"]
+    assert notes_res["readiness"]["has_notes"] is True
 
-    # 3. Upload PYQ -> Mode 1 and Mode 2 both ready
+    # 3. Upload PYQ -> pyq indexed
     pyq_res = await upload_pyq(
         request=fake_request,
         file=UploadFile(filename="pyq2024.pdf", file=BytesIO(b"%PDF-1.4 pyq")),
@@ -85,9 +85,7 @@ async def test_upload_notes_syllabus_pyq_and_readiness(
         course_id="c1",
     )
     assert pyq_res["document_type"] == "pyq"
-    assert pyq_res["readiness"]["mode1_ready"] is True
-    assert pyq_res["readiness"]["mode2_ready"] is True
-    assert pyq_res["readiness"]["missing_for_mode2"] == []
+    assert pyq_res["readiness"]["has_pyq"] is True
 
 
 @pytest.mark.asyncio

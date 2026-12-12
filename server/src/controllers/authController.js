@@ -22,14 +22,15 @@ const serializeUser = (user) => ({
 export async function register(req, res, next) {
   try {
     const { email, password, name } = req.body
+    const normalizedEmail = email.trim().toLowerCase()
 
-    const existingUser = await User.findOne({ email })
+    const existingUser = await User.findOne({ email: normalizedEmail })
     if (existingUser) {
       return res.status(409).json({ error: 'Email already registered' })
     }
 
     const hashedPassword = await bcrypt.hash(password, 12)
-    const user = await User.create({ email, password: hashedPassword, name })
+    const user = await User.create({ email: normalizedEmail, password: hashedPassword, name })
 
     res.status(201).json({
       user: serializeUser(user),
@@ -43,8 +44,9 @@ export async function register(req, res, next) {
 export async function login(req, res, next) {
   try {
     const { email, password } = req.body
+    const normalizedEmail = email.trim().toLowerCase()
 
-    const user = await User.findOne({ email }).select('+password')
+    const user = await User.findOne({ email: normalizedEmail }).select('+password')
     if (!user?.password) {
       return res.status(401).json({ error: 'Invalid credentials' })
     }

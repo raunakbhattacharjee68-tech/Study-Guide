@@ -1,13 +1,20 @@
+import { Course } from '../models/Course.js'
+import { Mastery } from '../models/Mastery.js'
 import { Quiz } from '../models/Quiz.js'
 import { generateQuizDrill, gradeQuizDrill } from '../services/aiProxyService.js'
 import { getCourseDocumentReadiness } from './documentController.js'
 
 export async function createQuiz(req, res, next) {
   try {
+    const subject = await Course.findOne({ _id: req.body.courseId, userId: req.userId })
+    if (!subject) {
+      return res.status(404).json({ error: 'Subject not found' })
+    }
+
     const readiness = await getCourseDocumentReadiness(req.userId, req.body.courseId)
     if (!readiness.mode2Ready) {
       return res.status(400).json({
-        error: 'Upload a syllabus, at least one note, and at least one PYQ before starting Mode 2.',
+        error: 'Add a text syllabus to this subject, upload at least one note, and upload at least one PYQ before starting Exam & Quiz Arena.',
         readiness,
       })
     }
@@ -20,6 +27,8 @@ export async function createQuiz(req, res, next) {
       courseId: req.body.courseId,
       topic,
       numQuestions,
+      syllabusText: subject.syllabusText || '',
+      subjectName: subject.name || '',
     })
 
     const mappedQuestions = (drill.questions || []).map((q, idx) => ({
@@ -88,6 +97,9 @@ export async function submitQuiz(req, res, next) {
     if (!quiz) {
       return res.status(404).json({ error: 'Quiz not found' })
     }
+    if (quiz.status === 'completed') {
+      return res.status(409).json({ error: 'Quiz has already been submitted' })
+    }
 
     const questionById = new Map(
       (quiz.questions || []).map((q) => [q.questionId, q])
@@ -103,11 +115,14 @@ export async function submitQuiz(req, res, next) {
       }
     })
 
+    const subject = await Course.findOne({ _id: quiz.courseId, userId: req.userId })
     const graded = await gradeQuizDrill({
       userId: req.userId,
       courseId: quiz.courseId,
       sessionId: req.body.sessionId || 'default',
       submissions,
+      syllabusText: subject?.syllabusText || '',
+      subjectName: subject?.name || '',
     })
 
     const drillResult = graded.result || {}
@@ -128,9 +143,53 @@ export async function submitQuiz(req, res, next) {
 
     const score = drillResult.total > 0 ? drillResult.score / drillResult.total : 0
 
+    // Update topic-level Mastery records
+    const topicStats = new Map()
+    for (const r of drillResult.results || []) {
+      const topicId = r.topic || 'General'
+      const cur = topicStats.get(topicId) || { attempts: 0, correct: 0 }
+      cur.attempts += 1
+      if (r.is_correct) cur.correct += 1
+      topicStats.set(topicId, cur)
+    }
+
+    const masteryUpdates = []
+    for (const [topicId, stat] of topicStats.entries()) {
+      const existing = await Mastery.findOne({
+        userId: req.userId,
+        courseId: quiz.courseId,
+        topicId,
+      })
+      const prevScore = existing?.score ?? 0.5
+      const deltaRate = stat.correct / stat.attempts
+      const nextScore = Math.max(0, Math.min(1, Number((prevScore * 0.7 + deltaRate * 0.3).toFixed(3))))
+      await Mastery.findOneAndUpdate(
+        { userId: req.userId, courseId: quiz.courseId, topicId },
+        {
+          $set: {
+            topicName: existing?.topicName || topicId,
+            score: nextScore,
+            lastStudied: new Date(),
+          },
+          $inc: {
+            attempts: stat.attempts,
+            correctAttempts: stat.correct,
+          },
+          $setOnInsert: {
+            userId: req.userId,
+            courseId: quiz.courseId,
+            topicId,
+          },
+        },
+        { upsert: true, new: true }
+      )
+      masteryUpdates.push({ topicId, previousScore: prevScore, newScore: nextScore })
+    }
+
     quiz.status = 'completed'
     quiz.results = results
     quiz.score = score
+    quiz.masteryUpdates = masteryUpdates
     quiz.completedAt = new Date()
     await quiz.save()
 
@@ -139,6 +198,7 @@ export async function submitQuiz(req, res, next) {
       results,
       score,
       missedTopics: drillResult.missed_topics || [],
+      masteryUpdates,
     })
   } catch (error) {
     next(error)

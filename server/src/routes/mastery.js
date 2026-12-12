@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import { authMiddleware } from '../middleware/auth.js'
 import {
   getExamPriority,
   getMasteryOverview,
@@ -10,10 +9,10 @@ import {
 
 const router = Router()
 
-router.get('/overview/:courseId', authMiddleware, getMasteryOverview)
-router.get('/topic/:courseId/:topicId', authMiddleware, getTopicMastery)
-router.get('/prerequisites/:courseId', authMiddleware, getPrerequisiteGraph)
-router.get('/exam-priority/:courseId', authMiddleware, getExamPriority)
-router.get('/weakness-analysis/:courseId', authMiddleware, getWeaknessAnalysis)
+router.get('/overview/:courseId', getMasteryOverview)
+router.get('/topic/:courseId/:topicId', getTopicMastery)
+router.get('/prerequisites/:courseId', getPrerequisiteGraph)
+router.get('/exam-priority/:courseId', getExamPriority)
+router.get('/weakness-analysis/:courseId', getWeaknessAnalysis)
 
 export default router

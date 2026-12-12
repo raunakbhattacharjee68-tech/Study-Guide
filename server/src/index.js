@@ -7,8 +7,8 @@ import { existsSync } from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
-import { connectMongoDB } from './config/database.js'
-import { errorHandler } from './middleware/errorHandler.js'
+import { connectMongoDB, disconnectMongoDB } from './config/database.js'
+import { errorHandler, notFound } from './middleware/errorHandler.js'
 import { authMiddleware } from './middleware/auth.js'
 
 import authRoutes from './routes/auth.js'
@@ -20,12 +20,13 @@ import sessionRoutes from './routes/sessions.js'
 import ingestionRoutes from './routes/ingestion.js'
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
-const projectDirectory = path.resolve(serverDirectory, '../..')
+const serverRoot = path.resolve(serverDirectory, '..')
+const projectDirectory = path.resolve(serverRoot, '..')
 const envPath = [
   path.join(projectDirectory, '.env.local'),
   path.join(projectDirectory, '.env'),
-  path.join(serverDirectory, '.env.local'),
-  path.join(serverDirectory, '.env'),
+  path.join(serverRoot, '.env.local'),
+  path.join(serverRoot, '.env'),
 ].find(existsSync)
 
 dotenv.config({ path: envPath })
@@ -50,6 +51,7 @@ app.get('/health', (req, res) => {
 // API Routes
 app.use('/api/auth', authRoutes)
 app.use('/api/courses', authMiddleware, courseRoutes)
+app.use('/api/subjects', authMiddleware, courseRoutes)
 app.use('/api/documents', authMiddleware, documentRoutes)
 app.use('/api/quizzes', authMiddleware, quizRoutes)
 app.use('/api/mastery', authMiddleware, masteryRoutes)
@@ -57,25 +59,45 @@ app.use('/api/sessions', authMiddleware, sessionRoutes)
 app.use('/api/ingestion', authMiddleware, ingestionRoutes)
 
 // Error handling
+app.use(notFound)
 app.use(errorHandler)
 
 const PORT = process.env.PORT || 4000
+let serverInstance = null
 
-async function start() {
+export async function start() {
   try {
     await connectMongoDB()
 
-    app.listen(PORT, () => {
+    serverInstance = app.listen(PORT, () => {
       console.log(`API Gateway running on port ${PORT}`)
       console.log(`Frontend: ${process.env.FRONTEND_URL || 'http://localhost:3000'}`)
       console.log(`AI Service: ${process.env.AI_SERVICE_URL || 'http://localhost:8000'}`)
     })
+    return serverInstance
   } catch (error) {
     console.error('Failed to start server:', error)
     process.exit(1)
   }
 }
 
-start()
+async function shutdown(signal) {
+  console.log(`Received ${signal}, shutting down gracefully...`)
+  if (serverInstance) {
+    await new Promise((resolve) => serverInstance.close(resolve))
+  }
+  await disconnectMongoDB()
+  process.exit(0)
+}
+
+const isEntrypoint =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+
+if (isEntrypoint) {
+  process.on('SIGINT', () => shutdown('SIGINT'))
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
+  start()
+}
 
 export { app }

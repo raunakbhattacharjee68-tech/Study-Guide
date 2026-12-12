@@ -1,19 +1,25 @@
+import { Course } from '../models/Course.js'
 import { Session } from '../models/Session.js'
 import { studyRoomChat, studyRoomWrapUp } from '../services/aiProxyService.js'
 import { getCourseDocumentReadiness } from './documentController.js'
 
 export async function createSession(req, res, next) {
   try {
+    const subject = await Course.findOne({ _id: req.body.courseId, userId: req.userId })
+    if (!subject) {
+      return res.status(404).json({ error: 'Subject not found' })
+    }
+
     const readiness = await getCourseDocumentReadiness(req.userId, req.body.courseId)
     if (req.body.mode === 'study_room' && !readiness.mode1Ready) {
       return res.status(400).json({
-        error: 'Upload a syllabus and at least one note before starting Mode 1.',
+        error: 'Add a text syllabus to this subject and upload at least one note before starting Study Room.',
         readiness,
       })
     }
     if (req.body.mode === 'quiz_arena' && !readiness.mode2Ready) {
       return res.status(400).json({
-        error: 'Upload a syllabus, at least one note, and at least one PYQ before starting Mode 2.',
+        error: 'Add a text syllabus to this subject, upload at least one note, and upload at least one PYQ before starting Exam & Quiz Arena.',
         readiness,
       })
     }
@@ -86,6 +92,17 @@ export async function updateSession(req, res, next) {
   }
 }
 
+const normalizeCitations = (citations) =>
+  (Array.isArray(citations) ? citations : [])
+    .map((c) => ({
+      documentId: c?.documentId || c?.document_id || undefined,
+      pageNumber: c?.pageNumber ?? c?.page_number ?? undefined,
+      section: c?.section || 'General',
+      quote: c?.quote || c?.snippet || '',
+      score: c?.score,
+    }))
+    .filter((c) => c.documentId || c.pageNumber != null || c.quote)
+
 export async function chatSession(req, res, next) {
   try {
     const session = await Session.findOne({
@@ -96,10 +113,11 @@ export async function chatSession(req, res, next) {
       return res.status(404).json({ error: 'Session not found' })
     }
 
+    const subject = await Course.findOne({ _id: session.courseId, userId: req.userId })
     const readiness = await getCourseDocumentReadiness(req.userId, session.courseId)
     if (!readiness.mode1Ready) {
       return res.status(400).json({
-        error: 'Upload a syllabus and at least one note before using Mode 1.',
+        error: 'Add a text syllabus to this subject and upload at least one note before using Study Room.',
         readiness,
       })
     }
@@ -110,6 +128,8 @@ export async function chatSession(req, res, next) {
       sessionId: session._id,
       message: req.body.message,
       context: req.body.context || {},
+      syllabusText: subject?.syllabusText || '',
+      subjectName: subject?.name || '',
     })
 
     const now = new Date()
@@ -124,7 +144,7 @@ export async function chatSession(req, res, next) {
                 role: 'assistant',
                 content: aiReply.response,
                 agent: aiReply.agent,
-                citations: aiReply.citations,
+                citations: normalizeCitations(aiReply.citations),
                 metadata: {
                   mode: aiReply.mode,
                   statusIndicator: aiReply.status_indicator,
@@ -156,12 +176,22 @@ export async function wrapUpSession(req, res, next) {
       return res.status(404).json({ error: 'Session not found' })
     }
 
+    const subject = await Course.findOne({ _id: session.courseId, userId: req.userId })
     const wrapUp = await studyRoomWrapUp({
       userId: req.userId,
       courseId: session.courseId,
       sessionId: session._id,
       mistakeLog: req.body?.mistakeLog,
+      syllabusText: subject?.syllabusText || '',
+      subjectName: subject?.name || '',
     })
+
+    session.summary = {
+      ...(session.summary?.toObject ? session.summary.toObject() : session.summary || {}),
+      cheatSheet: wrapUp.response,
+      generatedAt: new Date(),
+    }
+    await session.save()
 
     res.json({ cheatSheet: wrapUp.response, ...wrapUp, session })
   } catch (error) {
@@ -171,28 +201,54 @@ export async function wrapUpSession(req, res, next) {
 
 export async function endSession(req, res, next) {
   try {
-    const session = await Session.findOneAndUpdate(
-      { _id: req.params.sessionId, userId: req.userId },
-      { status: 'completed', endedAt: new Date() },
-      { new: true }
-    )
-    if (!session) {
+    const existing = await Session.findOne({
+      _id: req.params.sessionId,
+      userId: req.userId,
+    })
+    if (!existing) {
       return res.status(404).json({ error: 'Session not found' })
     }
 
-    let cheatSheet = null
-    if (session.mode === 'study_room') {
+    const endedAt = new Date()
+    const duration = existing.startedAt
+      ? Math.max(0, Math.round((endedAt.getTime() - new Date(existing.startedAt).getTime()) / 1000))
+      : undefined
+
+    let cheatSheet = existing.summary?.cheatSheet || null
+    if (existing.mode === 'study_room' && !cheatSheet) {
       try {
+        const subject = await Course.findOne({ _id: existing.courseId, userId: req.userId })
         const wrapUp = await studyRoomWrapUp({
           userId: req.userId,
-          courseId: session.courseId,
-          sessionId: session._id,
+          courseId: existing.courseId,
+          sessionId: existing._id,
+          syllabusText: subject?.syllabusText || '',
+          subjectName: subject?.name || '',
         })
         cheatSheet = wrapUp.response
       } catch {
         // Allow session to end cleanly even if AI service is unavailable
       }
     }
+
+    const update = {
+      status: 'completed',
+      endedAt,
+      ...(duration !== undefined && { duration }),
+      ...(cheatSheet && {
+        summary: {
+          ...(existing.summary?.toObject ? existing.summary.toObject() : existing.summary || {}),
+          cheatSheet,
+          generatedAt: new Date(),
+        },
+      }),
+    }
+
+    const session = await Session.findOneAndUpdate(
+      { _id: req.params.sessionId, userId: req.userId },
+      update,
+      { new: true }
+    )
 
     res.json({ session, cheatSheet })
   } catch (error) {
@@ -227,7 +283,7 @@ export async function addSessionMessage(req, res, next) {
             role,
             content,
             agent,
-            citations,
+            citations: normalizeCitations(citations),
             metadata,
             timestamp: new Date(),
           },

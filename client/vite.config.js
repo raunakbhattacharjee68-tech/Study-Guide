@@ -49,9 +49,9 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
         },
         '/ai-api': {
-          target: env.VITE_AI_API_URL || 'http://localhost:8000',
+          target: env.VITE_AI_SERVICE_URL || clientEnv.VITE_AI_SERVICE_URL || 'http://localhost:8000',
           changeOrigin: true,
-          rewrite: (pathname) => pathname.replace(/^\/ai-api/, ''),
+          rewrite: (pathname) => pathname.replace(/^\/ai-api/, '/api/v1'),
         },
       },
     },

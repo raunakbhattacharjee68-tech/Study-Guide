@@ -46,7 +46,10 @@ describe('aiProxyService', () => {
       course_id: 'c1',
       session_id: 's1',
       message: 'How does TCP connect?',
-      context: {},
+      context: {
+        syllabus_text: '',
+        subject_name: '',
+      },
     })
   })
 
@@ -67,7 +70,13 @@ describe('aiProxyService', () => {
     const fetchMock = mockJsonFetch({ agent: 'quizmaster', questions: [] })
     await generateQuizDrill({ userId: 'u1', courseId: 'c1', topic: 'SQL', numQuestions: 5 })
     const genBody = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(genBody.context).toEqual({ action: 'generate', topic: 'SQL', num_questions: 5 })
+    expect(genBody.context).toEqual({
+      action: 'generate',
+      topic: 'SQL',
+      num_questions: 5,
+      syllabus_text: '',
+      subject_name: '',
+    })
 
     await gradeQuizDrill({
       userId: 'u1',
@@ -90,16 +99,18 @@ describe('aiProxyService', () => {
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/api\/v1\/verification\/verify$/)
   })
 
-  it('forwards notes, syllabus, and pyq PDFs to ingestion endpoints', async () => {
+  it('forwards notes and pyq PDFs to ingestion endpoints and rejects syllabus PDFs', async () => {
     const fetchMock = mockJsonFetch({ chunks_indexed: 3 })
     const file = { originalname: 'doc.pdf', buffer: Buffer.from('%PDF-1.4') }
 
     await forwardPdf({ kind: 'notes', courseId: 'c1', userId: 'u1', file })
-    await forwardPdf({ kind: 'syllabus', courseId: 'c1', userId: 'u1', file })
     await forwardPdf({ kind: 'pyq', courseId: 'c1', userId: 'u1', file })
 
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/ingestion\/upload-notes$/)
-    expect(fetchMock.mock.calls[1][0]).toMatch(/\/api\/v1\/ingestion\/upload-syllabus$/)
-    expect(fetchMock.mock.calls[2][0]).toMatch(/\/api\/v1\/ingestion\/upload-pyq$/)
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/api\/v1\/ingestion\/upload-pyq$/)
+
+    await expect(
+      forwardPdf({ kind: 'syllabus', courseId: 'c1', userId: 'u1', file })
+    ).rejects.toThrow(/Unknown upload kind: syllabus/)
   })
 })

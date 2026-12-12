@@ -1,5 +1,6 @@
 """Quizmaster agent: 5-question drills, instant Verifier grading, and background mastery sync."""
 
+import asyncio
 from datetime import datetime, timezone
 from typing import Any
 
@@ -10,6 +11,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from app.agents.quizmaster.prompts import QUIZMASTER_SYSTEM_PROMPT, build_quiz_prompt
 from app.core.config import settings
 from app.core.database import get_mongodb_client
+from app.core.web_clients import tavily_search
 from app.graphs.study_room.state import session_store
 from app.ingestion.topic_extractor import tenant_filter, to_object_id
 from app.schemas.agent import (
@@ -32,8 +34,10 @@ async def generate_drill(
     retriever: Any | None = None,
     chunks: list[dict[str, Any]] | None = None,
     num_questions: int = 5,
+    syllabus_text: str = "",
+    subject_name: str = "",
 ) -> list[QuizQuestion]:
-    """Generate a 5-question exam drill grounded in notes/PYQs."""
+    """Generate a 5-question exam drill grounded in notes/PYQs and Tavily search."""
     retrieved = list(chunks) if chunks is not None else []
     if chunks is None and retriever is not None:
         retrieved = await retriever.search(
@@ -43,7 +47,19 @@ async def generate_drill(
             top_k=8,
         )
 
-    if not retrieved:
+    web_results: list[dict[str, Any]] = []
+    search_terms = " ".join(
+        part.strip()
+        for part in (subject_name, topic or "exam practice questions", syllabus_text[:200])
+        if part and part.strip()
+    )
+    if search_terms:
+        try:
+            web_results = await tavily_search(query=search_terms, max_results=4)
+        except Exception as exc:
+            logger.warning("Quizmaster Tavily search skipped", error=str(exc))
+
+    if not retrieved and not web_results:
         return []
 
     if not settings.GEMINI_API_KEY:
@@ -61,7 +77,16 @@ async def generate_drill(
                 SystemMessage(
                     content=QUIZMASTER_SYSTEM_PROMPT.format(num_questions=num_questions)
                 ),
-                HumanMessage(content=build_quiz_prompt(topic, retrieved, num_questions)),
+                HumanMessage(
+                    content=build_quiz_prompt(
+                        topic,
+                        retrieved,
+                        num_questions,
+                        syllabus_text=syllabus_text,
+                        subject_name=subject_name,
+                        web_results=web_results,
+                    )
+                ),
             ]
         )
     )
@@ -74,18 +99,13 @@ async def grade_drill(
     submissions: list[QuizAnswerSubmission | dict[str, Any]],
     retriever: Any | None = None,
 ) -> tuple[QuizDrillResult, list[MistakeEntry]]:
-    """Grade submitted drill answers instantly via the Verifier."""
-    results: list[GradedQuestionResult] = []
-    missed_topics: list[str] = []
-    mistakes: list[MistakeEntry] = []
-    score = 0
+    """Grade submitted drill answers concurrently via the Verifier."""
+    parsed_subs = [
+        raw if isinstance(raw, QuizAnswerSubmission) else QuizAnswerSubmission.model_validate(raw)
+        for raw in submissions
+    ]
 
-    for raw in submissions:
-        sub = (
-            raw
-            if isinstance(raw, QuizAnswerSubmission)
-            else QuizAnswerSubmission.model_validate(raw)
-        )
+    async def _grade_one(sub: QuizAnswerSubmission):
         claim = f"Question: {sub.question}\nStudent Answer: {sub.user_answer}"
         ver = await verify_claim(
             claim=claim,
@@ -93,6 +113,16 @@ async def grade_drill(
             course_id=course_id,
             retriever=retriever,
         )
+        return sub, ver
+
+    graded_pairs = await asyncio.gather(*[_grade_one(sub) for sub in parsed_subs])
+
+    results: list[GradedQuestionResult] = []
+    missed_topics: list[str] = []
+    mistakes: list[MistakeEntry] = []
+    score = 0
+
+    for sub, ver in graded_pairs:
         is_correct = ver.verdict == "supported"
         if is_correct:
             score += 1

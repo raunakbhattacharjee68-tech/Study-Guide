@@ -1,232 +1,323 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import GoogleSignInButton from '../components/auth/GoogleSignInButton'
-import {
-  ArrowDown,
-  ArrowRight,
-  BookOpen,
-  BrainCircuit,
-  Check,
-  ChevronRight,
-  FileText,
-  GraduationCap,
-  Globe2,
-  Layers3,
-  MessageCircle,
-  ShieldCheck,
-  Sparkles,
-  Target,
-  Trophy,
-} from 'lucide-react'
+import { ArrowRight, FileText, Menu, X } from 'lucide-react'
 
-const modes = [
+const PREVIEW_SUBJECTS = [
   {
-    number: '01',
-    title: 'Study Room',
-    subtitle: 'Build understanding, not just notes.',
-    description:
-      'Have a grounded conversation with your course material. A tutor explains, a skeptic asks the next useful question, and a researcher fills gaps when your notes fall short.',
-    icon: MessageCircle,
-    tone: 'lavender',
-    agents: [
-      ['Tutor', 'Clear explanations with page-level citations'],
-      ['Skeptic', 'Socratic prompts, with verified corrections'],
-      ['Researcher', 'Approved web sources when notes need a boost'],
-      ['Summarizer', 'Cheat sheets, flashcards, and a mistake log'],
-    ],
+    id: 'os',
+    name: 'Operating Systems',
+    syllabus: 'Unit 2: Process Scheduling, Deadlocks, Banker’s Algorithm, Virtual Memory',
+    question: 'When does Banker’s Algorithm mark a state as unsafe?',
+    answer:
+      'A state is unsafe when no safe execution sequence exists that lets every process obtain its maximum remaining resource need without risking deadlock.',
+    citation: '[os-unit2-notes.pdf : p. 14]',
+    agent: 'Tutor',
   },
   {
-    number: '02',
-    title: 'Exam & Quiz Arena',
-    subtitle: 'Turn practice into a smarter plan.',
-    description:
-      'Find the topics that matter most, then practise with questions shaped around your notes and past papers. Review every answer with its source.',
-    icon: Trophy,
-    tone: 'mint',
-    agents: [
-      ['PYQ Ranker', 'Ranks topics using past-paper and prerequisite signals'],
-      ['Quizmaster', 'Creates MCQ, numerical, and derivation drills'],
-      ['Verifier', 'Grades answers and points to the exact source'],
-      ['Study Room handoff', 'Take mistakes straight into a discussion'],
-    ],
+    id: 'cn',
+    name: 'Computer Networks',
+    syllabus: 'Unit 3: TCP Congestion Control, AIMD, Slow Start, Fast Recovery',
+    question: 'How does TCP AIMD react to a triple duplicate ACK?',
+    answer:
+      'TCP halves the congestion window (multiplicative decrease) and enters Fast Recovery instead of dropping all the way back to 1 MSS as on a timeout.',
+    citation: '[cn-transport-layer.pdf : p. 9]',
+    agent: 'Tutor',
+  },
+  {
+    id: 'dbms',
+    name: 'Database Systems',
+    syllabus: 'Unit 4: B+ Trees, Two-Phase Locking, Serializability, MVCC',
+    question: 'Why do databases prefer B+ trees over B trees for range scans?',
+    answer:
+      'B+ trees store all record pointers in linked leaf nodes, so range queries scan sequentially across leaves without revisiting internal nodes.',
+    citation: '[dbms-indexing.pdf : p. 22]',
+    agent: 'Tutor',
   },
 ]
 
-const stack = ['React + Vite', 'Tailwind CSS', 'Node.js + Express', 'JWT', 'Python + FastAPI', 'LangGraph + LangChain', 'MongoDB Atlas', 'Qdrant Cloud', 'KaTeX', 'Vercel · Render · Railway']
+const FEATURES = [
+  {
+    meta: 'PER-MODE SUBJECT GATE',
+    title: 'Select a subject before every mode',
+    body: 'Choose which subject you are studying before entering Study Room, Exam & Quiz Arena, or Materials. Chats, quizzes, and files stay isolated per subject.',
+  },
+  {
+    meta: 'TEXT-ONLY SYLLABUS',
+    title: 'Paste each syllabus as plain text',
+    body: 'Type or paste units and topics directly on the subject. The AI injects your text syllabus into Tutor and Quizmaster prompts without PDF parsing.',
+  },
+  {
+    meta: 'HYBRID RETRIEVAL',
+    title: 'Cite lecture notes at page level',
+    body: 'Upload Lecture Notes and PYQ PDFs per subject. Dense and sparse retrieval filters strictly by your account and selected subject.',
+  },
+  {
+    meta: 'VERIFIED RECAPS',
+    title: 'Turn missed concepts into cheat sheets',
+    body: 'When the Skeptic or Verifier catches a mistake, it logs the correction and generates a one-page Markdown cheat sheet on wrap-up.',
+  },
+]
 
-function Brand({ light = false }) {
-  return (
-    <Link className={`brand${light ? ' brand-light' : ''}`} to="/" aria-label="StudyGroup AI home">
-      <span className="brand-mark"><BookOpen size={19} strokeWidth={2.2} /></span>
-      <span>StudyGroup<span className="brand-ai"> AI</span></span>
-    </Link>
-  )
-}
+const FAQS = [
+  {
+    q: 'How are subjects organized?',
+    a: 'Every subject has a name and a plain-text syllabus. All uploaded notes, past papers, chat sessions, quizzes, and mastery records belong to one subject.',
+  },
+  {
+    q: 'Why is the syllabus entered as text instead of a PDF?',
+    a: 'Plain text stays easy to edit as your semester changes and passes straight into AI prompts so explanations and quizzes remain within scope.',
+  },
+  {
+    q: 'What files do I upload for each mode?',
+    a: 'Study Room requires a text syllabus and at least one Lecture Notes PDF. Exam & Quiz Arena adds at least one Past Year Questions (PYQ) PDF.',
+  },
+  {
+    q: 'How does Exam & Quiz Arena grade answers?',
+    a: 'The Quizmaster generates five-question drills from your subject material, and the Verifier grades each response against your notes with source citations.',
+  },
+]
 
 export default function LandingPage() {
+  const [selectedId, setSelectedId] = useState('os')
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  const current = PREVIEW_SUBJECTS.find((s) => s.id === selectedId) || PREVIEW_SUBJECTS[0]
+
   return (
-    <div className="landing">
-      <header className="site-header">
-        <div className="site-header-inner">
-          <Brand />
-          <nav className="site-nav" aria-label="Main navigation">
-            <a href="#modes">How it works</a>
-            <a href="#agents">AI study team</a>
-            <a href="#stack">Technology</a>
+    <div>
+      <header className="site-nav-bar">
+        <div className="wrap site-nav-inner">
+          <a className="skip-link" href="#top">Skip to content</a>
+
+          <Link className="wordmark" to="/">
+            StudyGroup<span>AI</span>
+          </Link>
+
+          <nav className="nav-links" aria-label="Primary">
+            <a href="#workspace">Workspace</a>
+            <a href="#agents">Agents</a>
+            <a href="#faq">Questions</a>
           </nav>
-          <div className="header-actions">
-            <Link className="header-signin" to="/login">Sign in</Link>
-            <Link className="button button-dark button-small" to="/register">Get started <ArrowRight size={14} /></Link>
+
+          <div className="nav-actions">
+            <Link className="nav-signin" to="/login">Sign in</Link>
+            <Link className="btn btn--primary" to="/app">
+              Start studying <ArrowRight size={16} className="btn-arrow" />
+            </Link>
+            <button
+              type="button"
+              className="nav-mobile-toggle"
+              aria-label="Toggle menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
+            >
+              {menuOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
           </div>
         </div>
       </header>
 
-      <main>
-        <section className="hero shell">
-          <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-dot" /> YOUR COURSE. YOUR AI STUDY GROUP.</div>
-            <h1>Study smarter.<br /><span>Understand deeper.</span></h1>
-            <p className="hero-description">
-              A study space that knows your course material. Learn concepts with a grounded AI study group, then turn what you know into exam-ready confidence.
+      {menuOpen && (
+        <div className="mobile-sheet">
+          <a href="#workspace" onClick={() => setMenuOpen(false)}>Workspace</a>
+          <a href="#agents" onClick={() => setMenuOpen(false)}>Agents</a>
+          <a href="#faq" onClick={() => setMenuOpen(false)}>Questions</a>
+          <Link to="/login" onClick={() => setMenuOpen(false)}>Sign in</Link>
+          <Link className="btn btn--primary" to="/app" onClick={() => setMenuOpen(false)} style={{ marginTop: 16 }}>
+            Start studying <ArrowRight size={16} className="btn-arrow" />
+          </Link>
+        </div>
+      )}
+
+      <main id="top">
+        {/* Screen 1: Hero with live subject-scoped product UI on Sand lit ground */}
+        <section className="lp-hero" data-enter>
+          <div className="wrap lp-hero-grid">
+            <div>
+              <div className="lp-fact-line">
+                <span className="lp-fact-dot" />
+                2 study modes · 6 specialized agents · isolated per subject
+              </div>
+              <h1 className="lp-h1">AI study workspace for university subjects</h1>
+              <p className="lp-lead">
+                Enter each subject with its text syllabus, upload lecture notes and past papers,
+                and study with cited explanations and verified exam drills.
+              </p>
+              <div className="btn-row">
+                <Link className="btn btn--primary" to="/app">
+                  Start studying <ArrowRight size={16} className="btn-arrow" />
+                </Link>
+                <Link className="btn btn--secondary" to="/register">
+                  Create account
+                </Link>
+              </div>
+            </div>
+
+            <div className="sand-stage">
+              <div className="app-frame">
+                <div className="app-frame-bar">
+                  <div className="app-frame-dots">
+                    <span /><span /><span />
+                  </div>
+                  <span>study-room / {current.id}</span>
+                </div>
+                <div className="app-frame-body">
+                  <div className="app-frame-rail">
+                    <div className="app-frame-rail-label">Subjects</div>
+                    {PREVIEW_SUBJECTS.map((subj) => (
+                      <button
+                        key={subj.id}
+                        type="button"
+                        className={`app-frame-subject${subj.id === current.id ? ' app-frame-subject--active' : ''}`}
+                        onClick={() => setSelectedId(subj.id)}
+                      >
+                        <span>{subj.name}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="app-frame-pane">
+                    <div className="app-frame-pill-row">
+                      <span className="tag-mono tag-mono--accent">{current.agent}</span>
+                      <span className="tag-mono">Text syllabus active</span>
+                    </div>
+                    <div className="mock-bubble" style={{ fontSize: 13, color: 'var(--p-muted)' }}>
+                      {current.syllabus}
+                    </div>
+                    <div className="mock-bubble mock-bubble--user">
+                      {current.question}
+                    </div>
+                    <div className="mock-bubble">
+                      <div>{current.answer}</div>
+                      <span className="mock-cite">
+                        <FileText size={13} /> {current.citation}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Screen 2: Core Workspace Capabilities (2x2 on surface ground) */}
+        <section id="workspace" className="lp-section lp-section--surface">
+          <div className="wrap">
+            <h2 className="lp-h2">
+              Every subject stays separate. <span className="muted">Every answer stays cited.</span>
+            </h2>
+            <p className="lp-sub">
+              One workspace built around your text syllabi, lecture notes, and past exam papers.
             </p>
-            <div className="hero-actions">
-              <Link className="button button-dark" to="/app">
-                Explore the preview <ArrowRight size={17} />
-              </Link>
-              <GoogleSignInButton text="signup_with" />
-            </div>
-            <div className="hero-footnote"><ShieldCheck size={15} /> Built around your notes, with sources you can check.</div>
-          </div>
-
-          <div className="hero-visual" aria-label="StudyGroup AI product preview">
-            <div className="visual-glow" />
-            <div className="preview-window">
-              <div className="preview-topbar">
-                <span className="preview-dots"><i /><i /><i /></span>
-                <span className="preview-title">Study session</span>
-                <span className="preview-status"><span /> LIVE</span>
-              </div>
-              <div className="preview-modebar">
-                <span className="preview-mode active"><MessageCircle size={13} /> Study Room</span>
-                <span className="preview-mode"><Target size={13} /> Quiz Arena</span>
-              </div>
-              <div className="preview-content">
-                <div className="preview-session-label"><span className="avatar avatar-violet">T</span><span><b>Study group</b><small>3 agents with you</small></span><Sparkles size={15} /></div>
-                <div className="preview-message preview-user">Can you explain how gradient descent works?</div>
-                <div className="preview-reply">
-                  <span className="avatar avatar-peach">✳</span>
-                  <div><b>Tutor</b><p>Think of it as walking downhill. At each step, we follow the slope toward the lowest point—the minimum loss.</p><span className="citation"><FileText size={11} /> Your notes · p. 12</span></div>
-                </div>
-                <div className="preview-nudge"><span className="nudge-icon">?</span><span><b>Skeptic</b><small>What happens if your step size is too large?</small></span><ChevronRight size={14} /></div>
-                <div className="preview-input">Ask your study group <span>↗</span></div>
-              </div>
-            </div>
-            <div className="floating-note note-top"><span className="note-icon"><FileText size={16} /></span><span><b>Grounded in your notes</b><small>with exact citations</small></span><Check size={15} /></div>
-            <div className="floating-note note-bottom"><span className="note-icon note-icon-green"><Target size={16} /></span><span><b>Your next best topic</b><small>Backpropagation · High priority</small></span></div>
-          </div>
-          <a className="scroll-cue" href="#modes"><ArrowDown size={14} /> SCROLL TO EXPLORE</a>
-        </section>
-
-        <section className="trust-strip">
-          <div className="shell trust-inner">
-            <span>ONE STUDY WORKSPACE</span><i /><span>GROUNDED IN YOUR MATERIAL</span><i /><span>LEARNING THAT ADAPTS TO YOU</span>
-          </div>
-        </section>
-
-        <section className="section shell" id="modes">
-          <div className="section-heading">
-            <div className="eyebrow">ONE WORKSPACE, TWO WAYS TO LEARN</div>
-            <h2>Understand it. Then <span>own it.</span></h2>
-            <p>Move naturally between exploring a concept and testing what you remember. Your study group is ready for either.</p>
-          </div>
-          <div className="mode-cards">
-            {modes.map(({ number, title, subtitle, description, icon: Icon, tone }) => (
-              <article className={`mode-card ${tone}`} key={title}>
-                <div className="mode-card-top"><span className="mode-number">{number} / MODE</span><span className="mode-icon"><Icon size={20} /></span></div>
-                <h3>{title}</h3>
-                <h4>{subtitle}</h4>
-                <p>{description}</p>
-                <Link to="/app" className="text-link">Explore this mode <ArrowRight size={15} /></Link>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="agents-section" id="agents">
-          <div className="shell agents-layout">
-            <div className="agents-intro">
-              <div className="eyebrow">A WHOLE STUDY GROUP, IN YOUR CORNER</div>
-              <h2>Meet your<br /><span>AI study team.</span></h2>
-              <p>Each agent has a focused role. Together, they help you move from a question to a confident answer—without losing sight of where the information came from.</p>
-              <Link to="/app" className="button button-light">Meet them in the preview <ArrowRight size={16} /></Link>
-            </div>
-            <div className="agent-list">
-              {modes.flatMap((mode) => mode.agents).map(([name, description], index) => (
-                <div className="agent-row" key={name}>
-                  <span className={`agent-index index-${index % 4}`}>{String(index + 1).padStart(2, '0')}</span>
-                  <div><h3>{name}</h3><p>{description}</p></div>
-                  <ChevronRight size={17} />
-                </div>
+            <div className="cards-2x2">
+              {FEATURES.map((item) => (
+                <article className="sys-card" key={item.title}>
+                  <span className="sys-card-meta">{item.meta}</span>
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </article>
               ))}
             </div>
           </div>
         </section>
 
-        <section className="section workflow-section shell">
-          <div className="section-heading">
-            <div className="eyebrow">MADE FOR YOUR MATERIAL</div>
-            <h2>From your notes to <span>what’s next.</span></h2>
-            <p>Upload course material, ask questions grounded in it, then practise the concepts you need most.</p>
-          </div>
-          <div className="workflow">
-            <article><span className="workflow-icon"><FileText size={20} /></span><span className="workflow-step">STEP 01</span><h3>Bring your material</h3><p>Use your PDFs, notes, syllabus, and past papers as the foundation for each study session.</p></article>
-            <article><span className="workflow-icon"><BrainCircuit size={20} /></span><span className="workflow-step">STEP 02</span><h3>Learn with context</h3><p>Ask questions and get explanations with citations back to the material you shared.</p></article>
-            <article><span className="workflow-icon"><Target size={20} /></span><span className="workflow-step">STEP 03</span><h3>Practise what matters</h3><p>Use topic priorities and custom drills to make your next study session count.</p></article>
-          </div>
-        </section>
+        {/* Screen 3: Multi-agent pipeline diagram */}
+        <section id="agents" className="lp-section">
+          <div className="wrap">
+            <h2 className="lp-h2">
+              Six agents behind two focused modes. <span className="muted">Scoped by subject.</span>
+            </h2>
+            <p className="lp-sub">
+              Each prompt carries your subject name, text syllabus, and tenant-filtered notes through the LangGraph pipeline.
+            </p>
 
-        <section className="research-section">
-          <div className="shell research-layout">
-            <div className="research-intro">
-              <span className="research-mark"><Globe2 size={19} /></span>
-              <div className="eyebrow">WHEN YOUR NOTES NEED A LITTLE MORE</div>
-              <h2>Research beyond<br />the textbook.</h2>
-              <p>A hybrid web layer gives the Researcher and Verifier a fast route for everyday lookups, with a deeper browser path for interactive practice portals.</p>
+            <div className="diagram-card">
+              <div className="diagram-flow">
+                <div className="diagram-node">
+                  <b>Subject Context</b>
+                  <span>Selected subject, plain-text syllabus, and uploaded Notes & PYQ PDFs.</span>
+                </div>
+
+                <div className="diagram-wire" aria-hidden="true" />
+
+                <div className="diagram-node diagram-node--hub">
+                  <b>Router & Hybrid Retrieval</b>
+                  <span>Scopes Qdrant search by user and subject, then routes to the right agent.</span>
+                </div>
+
+                <div className="diagram-wire" aria-hidden="true" />
+
+                <div className="diagram-lanes">
+                  <div className="diagram-node">
+                    <b>Study Room · Tutor & Skeptic</b>
+                    <span>Cited explanations, Socratic probes, and verified mistake logging.</span>
+                  </div>
+                  <div className="diagram-node">
+                    <b>Exam Arena · Quizmaster & Verifier</b>
+                    <span>Five-question exam drills graded instantly against your notes.</span>
+                  </div>
+                  <div className="diagram-node">
+                    <b>Priorities · PYQ Ranker & Summarizer</b>
+                    <span>Ranks high-yield topics and wraps sessions into Markdown cheat sheets.</span>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="research-paths">
-              <article className="research-path research-fast">
-                <div className="research-path-top"><span>FAST PATH</span><strong>95%</strong></div>
-                <h3>Search & read</h3>
-                <p>Tavily Search + Jina Reader for fact-checking and research gap-filling.</p>
-                <span className="research-latency">&lt;1s typical latency</span>
-              </article>
-              <article className="research-path research-deep">
-                <div className="research-path-top"><span>DEEP PATH</span><strong>5%</strong></div>
-                <h3>Interactive practice</h3>
-                <p>Playwright connects to Browserless over CDP for multi-step JavaScript portals.</p>
-                <span className="research-latency">~10–30s · no local browser</span>
-              </article>
+          </div>
+        </section>
+
+        {/* Screen 4: Open FAQ (on surface ground) */}
+        <section id="faq" className="lp-section lp-section--surface">
+          <div className="wrap">
+            <h2 className="lp-h2">Common questions</h2>
+            <p className="lp-sub">
+              How subjects, text syllabi, PDF notes, and exam drills fit together.
+            </p>
+            <div className="faq-list">
+              {FAQS.map((item) => (
+                <div className="faq-item" key={item.q}>
+                  <h3>{item.q}</h3>
+                  <p>{item.a}</p>
+                </div>
+              ))}
             </div>
-          </div>
-        </section>
-
-        <section className="stack-section" id="stack">
-          <div className="shell stack-inner">
-            <div><div className="eyebrow">THOUGHTFUL BY DESIGN</div><h2>Purpose-built for<br />the way you learn.</h2></div>
-            <div className="stack-copy"><p>StudyGroup AI brings retrieval, verification, and specialised study agents together in one student-first experience.</p><div className="stack-tags">{stack.map((item) => <span key={item}><Layers3 size={12} />{item}</span>)}</div></div>
-          </div>
-        </section>
-
-        <section className="closing-cta shell">
-          <div className="closing-card">
-            <span className="closing-spark"><GraduationCap size={24} /></span>
-            <div><div className="eyebrow">YOUR NEXT STUDY SESSION STARTS HERE</div><h2>Ready to make it <span>click?</span></h2><p>Explore the experience, or create an account to start your own study group.</p></div>
-            <div className="closing-actions"><Link to="/app" className="button button-dark">Explore the preview <ArrowRight size={16} /></Link><Link to="/register" className="text-link">Create an account <ArrowRight size={15} /></Link></div>
           </div>
         </section>
       </main>
 
-      <footer className="site-footer shell"><Brand /><span>Built for students who want AI that actually knows their course material.</span><a href="#top" onClick={(event) => { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Back to top ↑</a></footer>
+      {/* Screen 5: Dark closing footer (footer-dark + close-type) */}
+      <footer className="closing">
+        <div className="wrap">
+          <div className="closing-top">
+            <h2>Prepare each subject on its own terms.</h2>
+            <p>
+              Add your first subject with its text syllabus and start a grounded study session in minutes.
+            </p>
+            <div className="btn-row">
+              <Link className="btn btn--primary btn--xl" to="/app">
+                Start studying <ArrowRight size={18} className="btn-arrow" />
+              </Link>
+              <Link className="btn btn--inverse btn--xl" to="/register">
+                Create account
+              </Link>
+            </div>
+          </div>
 
+          <div className="closing-bottom">
+            <Link className="wordmark wordmark--inv" to="/">
+              StudyGroup<span>AI</span>
+            </Link>
+            <div className="closing-links">
+              <a href="#workspace">Workspace</a>
+              <a href="#agents">Agents</a>
+              <a href="#faq">Questions</a>
+              <Link to="/login">Sign in</Link>
+              <Link to="/app">Open app</Link>
+            </div>
+            <span>© {new Date().getFullYear()} StudyGroup AI</span>
+          </div>
+        </div>
+      </footer>
     </div>
   )
 }

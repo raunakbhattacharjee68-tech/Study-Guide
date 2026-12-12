@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import { authMiddleware } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import { triggerIngestionSchema } from '../validators/ingestionValidator.js'
 import {
@@ -10,8 +9,8 @@ import {
 
 const router = Router()
 
-router.post('/trigger', authMiddleware, validate(triggerIngestionSchema), triggerIngestion)
-router.get('/status/:jobId', authMiddleware, getIngestionStatus)
-router.post('/retry/:documentId', authMiddleware, retryIngestion)
+router.post('/trigger', validate(triggerIngestionSchema), triggerIngestion)
+router.get('/status/:jobId', getIngestionStatus)
+router.post('/retry/:documentId', retryIngestion)
 
 export default router

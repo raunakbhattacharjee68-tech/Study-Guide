@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
+    INTERNAL_API_SECRET: str = ""
 
     API_V1_PREFIX: str = "/api/v1"
     ALLOWED_ORIGINS: List[str] = Field(

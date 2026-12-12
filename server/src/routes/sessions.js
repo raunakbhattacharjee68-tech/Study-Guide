@@ -1,5 +1,4 @@
 import { Router } from 'express'
-import { authMiddleware } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import {
   chatSessionSchema,
@@ -20,14 +19,14 @@ import {
 
 const router = Router()
 
-router.post('/', authMiddleware, validate(createSessionSchema), createSession)
-router.get('/:sessionId', authMiddleware, getSessionById)
-router.get('/', authMiddleware, listSessions)
-router.patch('/:sessionId', authMiddleware, validate(updateSessionSchema), updateSession)
-router.post('/:sessionId/chat', authMiddleware, validate(chatSessionSchema), chatSession)
-router.post('/:sessionId/wrap-up', authMiddleware, wrapUpSession)
-router.post('/:sessionId/end', authMiddleware, endSession)
-router.get('/:sessionId/messages', authMiddleware, getSessionMessages)
-router.post('/:sessionId/messages', authMiddleware, addSessionMessage)
+router.post('/', validate(createSessionSchema), createSession)
+router.get('/:sessionId', getSessionById)
+router.get('/', listSessions)
+router.patch('/:sessionId', validate(updateSessionSchema), updateSession)
+router.post('/:sessionId/chat', validate(chatSessionSchema), chatSession)
+router.post('/:sessionId/wrap-up', wrapUpSession)
+router.post('/:sessionId/end', endSession)
+router.get('/:sessionId/messages', getSessionMessages)
+router.post('/:sessionId/messages', addSessionMessage)
 
 export default router

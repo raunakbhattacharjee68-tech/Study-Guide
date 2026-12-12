@@ -234,3 +234,50 @@ async def test_quiz_arena_graph_grade_flow(monkeypatch: pytest.MonkeyPatch) -> N
     assert out["drill_result"].score == 0
     assert out["drill_result"].missed_topics == ["HTTP"]
     assert session_store.get("u2", "c2", "s2").missed_topics == ["HTTP"]
+
+
+
+@pytest.mark.asyncio
+async def test_quizmaster_uses_tavily_web_references_to_generate_questions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_prompts: list[str] = []
+
+    async def fake_tavily(query: str, max_results: int = 4):
+        return [
+            {
+                "title": "Bloom Filter Overview",
+                "url": "https://example.com/bloom",
+                "content": "Bloom filters test set membership with false positives possible.",
+            }
+        ]
+
+    def _payload(schema: Any, msgs: Any) -> dict[str, Any]:
+        captured_prompts.append(msgs[-1].content)
+        return {
+            "questions": [
+                QuizQuestion(
+                    question_id="q1",
+                    topic="Bloom Filters",
+                    question="Can a Bloom filter produce false negatives?",
+                    expected_answer="No, false negatives are not possible.",
+                    source_citation="[Tavily: Bloom Filter Overview]",
+                ).model_dump()
+            ]
+        }
+
+    monkeypatch.setattr(quizmaster_mod, "tavily_search", fake_tavily)
+    _patch_gemini(monkeypatch, quizmaster_mod, _payload)
+
+    drill = await generate_drill(
+        "u1",
+        "c1",
+        topic="Bloom Filters",
+        chunks=[],
+        num_questions=1,
+        subject_name="Algorithms",
+    )
+
+    assert len(drill) == 1
+    assert "Tavily Web References" in captured_prompts[0]
+    assert "Bloom Filter Overview" in captured_prompts[0]
