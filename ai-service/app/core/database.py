@@ -57,10 +57,7 @@ async def init_mongodb() -> AsyncIOMotorClient | None:
     await db.masteries.create_index(
         [("userId", 1), ("courseId", 1), ("topicId", 1)], unique=True
     )
-    await db.prerequisite_graphs.create_index([("course_id", 1), ("topic_id", 1)])
     await db.quiz_attempts.create_index([("user_id", 1), ("created_at", -1)])
-    await db.ingestion_jobs.create_index([("user_id", 1), ("status", 1)])
-    await db.web_scrape_jobs.create_index([("user_id", 1), ("status", 1)])
 
     logger.info("MongoDB Atlas initialized with indexes")
     return _mongodb_client

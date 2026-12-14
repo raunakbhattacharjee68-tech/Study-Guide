@@ -43,7 +43,9 @@ def _entry_branch(state: StudyRoomState) -> str:
 
 async def router_node(state: StudyRoomState) -> dict[str, Any]:
     text = state.get("message") or state.get("question") or ""
-    decision = await run_router_agent(text)
+    decision = await run_router_agent(
+        text, last_tutor_question=state.get("last_tutor_question", "")
+    )
     return {
         "route": decision.route,
         "topic": state.get("topic") or decision.topic,
@@ -118,6 +120,7 @@ async def tutor_node(state: StudyRoomState) -> dict[str, Any]:
         subject_name=state.get("subject_name", ""),
     )
     result["mode"] = "tutor"
+    result["last_tutor_question"] = result.get("follow_up_question", "")
     return result
 
 
@@ -126,6 +129,8 @@ async def skeptic_node(
 ) -> dict[str, Any]:
     claim = state.get("message") or state.get("question") or ""
     attempts = int(state.get("socratic_attempts", 0))
+    history = list(state.get("socratic_history", []))
+    tutor_question = state.get("last_tutor_question", "")
     user_id, course_id = _required_identity(state)
     result = await run_skeptic_agent(
         student_claim=claim,
@@ -133,6 +138,8 @@ async def skeptic_node(
         course_id=course_id,
         topic=state.get("topic", "General"),
         socratic_attempts=attempts,
+        socratic_history=history,
+        tutor_question=tutor_question,
         retriever=runtime.context.retriever,
     )
 
@@ -159,6 +166,8 @@ async def skeptic_node(
         "confidence": 1.0 if result["verdict"] == "contradicted" else 0.5,
         "suggestions": [],
         "socratic_attempts": result["socratic_attempts"],
+        "socratic_history": result["socratic_history"],
+        "last_tutor_question": "",
         "mistake_log": mistake_log,
         "status_indicator": "Checked your notes",
     }

@@ -36,6 +36,7 @@ const resultSchema = new mongoose.Schema({
   questionId: { type: String, required: true },
   userAnswer: { type: mongoose.Schema.Types.Mixed },
   isCorrect: { type: Boolean, required: true },
+  correctAnswer: { type: mongoose.Schema.Types.Mixed },
   explanation: { type: String },
   citation: {
     documentId: String,

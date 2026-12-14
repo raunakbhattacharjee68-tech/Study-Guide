@@ -1,7 +1,7 @@
 """Quizmaster agent: 5-question drills, instant Verifier grading, and background mastery sync."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import structlog
@@ -13,7 +13,6 @@ from app.core.config import settings
 from app.core.database import get_mongodb_client
 from app.core.web_clients import tavily_search
 from app.graphs.study_room.state import session_store
-from app.ingestion.topic_extractor import tenant_filter, to_object_id
 from app.schemas.agent import (
     GradedQuestionResult,
     MistakeEntry,
@@ -187,7 +186,7 @@ async def persist_quiz_results(
         return
 
     db = client.get_database()
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     try:
         await db.quiz_attempts.insert_one(
             {
@@ -200,40 +199,5 @@ async def persist_quiz_results(
                 "created_at": now,
             }
         )
-
-        # Update per-topic mastery scores
-        topic_outcomes: dict[str, list[bool]] = {}
-        for item in drill_result.results:
-            topic_outcomes.setdefault(item.topic or "General", []).append(
-                item.is_correct
-            )
-
-        u_id = to_object_id(user_id)
-        c_id = to_object_id(course_id)
-        for topic, outcomes in topic_outcomes.items():
-            accuracy = sum(1 for ok in outcomes if ok) / len(outcomes)
-            existing = await db.masteries.find_one(
-                {**tenant_filter(user_id, course_id), "topicId": topic}
-            )
-            prev_score = float(existing.get("score", 0.5)) if existing else 0.5
-            new_score = round(0.6 * prev_score + 0.4 * accuracy, 4)
-            await db.masteries.update_one(
-                {"userId": u_id, "courseId": c_id, "topicId": topic},
-                {
-                    "$set": {
-                        "userId": u_id,
-                        "courseId": c_id,
-                        "topicId": topic,
-                        "topicName": topic,
-                        "score": new_score,
-                        "lastPracticedAt": datetime.now(timezone.utc),
-                    },
-                    "$inc": {
-                        "totalAttempts": len(outcomes),
-                        "correctAttempts": sum(1 for ok in outcomes if ok),
-                    },
-                },
-                upsert=True,
-            )
     except Exception as exc:
         logger.warning("Background MongoDB quiz persistence failed", error=str(exc))

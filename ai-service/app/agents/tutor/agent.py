@@ -39,6 +39,7 @@ async def run_tutor_agent(
         model=settings.GEMINI_MODEL,
         google_api_key=settings.GEMINI_API_KEY,
         temperature=0.2,
+        max_output_tokens=8192,
     )
     structured_llm = llm.with_structured_output(TutorOutput, method="json_schema")
     result = TutorOutput.model_validate(
@@ -73,9 +74,15 @@ async def run_tutor_agent(
             )
         )
 
+    follow_up_question = result.follow_up_question.strip()
+    answer_text = result.answer.strip()
+    if follow_up_question and follow_up_question not in answer_text:
+        answer_text = f"{answer_text}\n\n**Check your understanding:** {follow_up_question}"
+
     return {
-        "response": result.answer,
+        "response": answer_text,
         "citations": citations,
         "confidence": _sigmoid_confidence(chunks),
         "suggestions": result.follow_up_suggestions[:2],
+        "follow_up_question": follow_up_question,
     }

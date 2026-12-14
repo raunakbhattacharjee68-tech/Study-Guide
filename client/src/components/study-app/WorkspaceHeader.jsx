@@ -11,6 +11,7 @@ export default function WorkspaceHeader({
   onOpenSidebar,
   onChangeSubject,
   onWrapUp,
+  wrappingUp,
   onGenerateQuiz,
   generatingQuiz,
   children,
@@ -59,8 +60,14 @@ export default function WorkspaceHeader({
           </div>
 
           {currentSubject && mode === 'study' && (
-            <button type="button" className="btn btn--secondary btn--sm" onClick={onWrapUp}>
-              <Sparkles size={15} /> Wrap up cheat sheet
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={onWrapUp}
+              disabled={wrappingUp}
+            >
+              {wrappingUp ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+              {wrappingUp ? 'Wrapping up...' : 'Wrap up cheat sheet'}
             </button>
           )}
           {currentSubject && mode === 'arena' && (

@@ -1,5 +1,6 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, CheckCircle2, XCircle } from 'lucide-react'
 import AutoGrowTextarea from '../common/AutoGrowTextarea'
+import CitationPill from './CitationPill'
 
 /**
  * Exam & Quiz Arena mode: 5-question drills, instant Verifier grading, mastery & priority topics.
@@ -71,7 +72,11 @@ export default function QuizArenaView({
           {activeQuiz ? (
             <form onSubmit={onSubmitQuiz} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {(activeQuiz.questions || []).map((q, idx) => {
-                const graded = quizResults?.results?.find((r) => r.questionId === q.questionId)
+                const graded =
+                  quizResults?.results?.find((r) => r.questionId === q.questionId) ||
+                  quizResults?.results?.[idx]
+                const correctAns = graded?.correctAnswer || q.correctAnswer
+                const citation = graded?.citation || q.citation
                 return (
                   <div className="quiz-q" key={q.questionId || idx}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -83,18 +88,49 @@ export default function QuizArenaView({
                       rows={2}
                       maxHeight={240}
                       placeholder="Write your answer..."
+                      readOnly={Boolean(quizResults || activeQuiz.status === 'completed')}
                       value={quizAnswers[q.questionId] || ''}
                       onChange={(e) => onChangeAnswer(q.questionId, e.target.value)}
                     />
                     {graded && (
-                      <div className={`feedback-box ${graded.isCorrect ? 'feedback-box--ok' : 'feedback-box--err'}`}>
-                        <b>{graded.isCorrect ? 'Supported' : 'Needs review'}: </b>
-                        {graded.explanation || q.correctAnswer}
+                      <div className={`quiz-feedback ${graded.isCorrect ? 'quiz-feedback--ok' : 'quiz-feedback--err'}`}>
+                        <div className="quiz-feedback-head">
+                          <span className={`quiz-badge ${graded.isCorrect ? 'quiz-badge--ok' : 'quiz-badge--err'}`}>
+                            {graded.isCorrect ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                            {graded.isCorrect ? 'Correct' : 'Needs review'}
+                          </span>
+                          {citation && <CitationPill citation={citation} />}
+                        </div>
+
+                        {graded.explanation && (
+                          <div className="quiz-feedback-body">{graded.explanation}</div>
+                        )}
+
+                        {correctAns && (
+                          <div className="quiz-correct-box">
+                            <span className="quiz-correct-label">Correct Answer</span>
+                            {String(correctAns)}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 )
               })}
+
+              {quizResults && typeof quizResults.score === 'number' && (
+                <div className="quiz-score-banner">
+                  <span className="quiz-score-value">
+                    Score: {quizResults.results ? quizResults.results.filter((r) => r.isCorrect).length : 0} /{' '}
+                    {(activeQuiz.questions || []).length} ({Math.round(quizResults.score * 100)}%)
+                  </span>
+                  {quizResults.missedTopics?.length > 0 && (
+                    <span className="quiz-score-missed">
+                      Missed topics: {quizResults.missedTopics.join(', ')}
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 {quizResults ? (
@@ -109,13 +145,15 @@ export default function QuizArenaView({
                   <span />
                 )}
 
-                <button
-                  type="submit"
-                  className="btn btn--primary"
-                  disabled={submittingQuiz}
-                >
-                  {submittingQuiz ? 'Grading...' : 'Submit & grade'}
-                </button>
+                {!(quizResults || activeQuiz.status === 'completed') && (
+                  <button
+                    type="submit"
+                    className="btn btn--primary"
+                    disabled={submittingQuiz}
+                  >
+                    {submittingQuiz ? 'Grading...' : 'Submit & grade'}
+                  </button>
+                )}
               </div>
             </form>
           ) : (
