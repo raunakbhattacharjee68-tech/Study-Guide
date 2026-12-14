@@ -1,5 +1,6 @@
 from app.graphs.study_room.graph import study_room_graph
 
+# pyrefly: ignore[unannotated-return]
 def main():
     image_data = study_room_graph.get_graph().draw_mermaid_png()
 
