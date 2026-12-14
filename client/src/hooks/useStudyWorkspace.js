@@ -34,9 +34,11 @@ export default function useStudyWorkspace(isAuthenticated) {
   const [messages, setMessages] = useState([])
   const [chatInput, setChatInput] = useState('')
   const [sendingChat, setSendingChat] = useState(false)
+  const [wrappingUp, setWrappingUp] = useState(false)
   const [cheatSheet, setCheatSheet] = useState('')
   const [lastSuggestions, setLastSuggestions] = useState([])
   const feedEndRef = useRef(null)
+  const priorMessagesRef = useRef([])
 
   // Exam & Quiz Arena state
   const [quizzes, setQuizzes] = useState([])
@@ -106,6 +108,7 @@ export default function useStudyWorkspace(isAuthenticated) {
       setDocuments([])
       setReadiness(null)
       setActiveSession(null)
+      priorMessagesRef.current = []
       setMessages([])
       setCheatSheet('')
       setLastSuggestions([])
@@ -136,9 +139,19 @@ export default function useStudyWorkspace(isAuthenticated) {
           params: { courseId: subject._id, mode: 'study_room', limit: 10 },
         })
         const list = sessionsRes.data.sessions || []
-        const latest = list.find((s) => s.status === 'active') || list[0] || null
+        const latest =
+          list.find((s) => s.status === 'active' && (s.context?.messages?.length || 0) > 0) ||
+          list.find((s) => s.status === 'active') ||
+          list[0] ||
+          null
+        const prior = list
+          .filter((s) => !latest || s._id !== latest._id)
+          .slice()
+          .reverse()
+          .flatMap((s) => s.context?.messages || [])
+        priorMessagesRef.current = prior
         setActiveSession(latest)
-        setMessages(latest?.context?.messages || [])
+        setMessages([...prior, ...(latest?.context?.messages || [])])
         setCheatSheet(latest?.summary?.cheatSheet || '')
       } else if (activeMode === 'arena') {
         const [quizzesRes, masteryRes] = await Promise.all([
@@ -176,6 +189,13 @@ export default function useStudyWorkspace(isAuthenticated) {
   useEffect(() => {
     loadSubjectWorkspace(currentSubject, mode)
   }, [currentSubject, mode, loadSubjectWorkspace])
+
+  useEffect(() => {
+    if (mode !== 'study' || messages.length === 0) return
+    window.requestAnimationFrame(() => {
+      feedEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    })
+  }, [mode, messages.length])
 
   const selectSubjectForCurrentMode = useCallback((subject) => {
     setModeSubjectIds((prev) => ({ ...prev, [mode]: subject._id }))
@@ -313,6 +333,18 @@ export default function useStudyWorkspace(isAuthenticated) {
     }
   }
 
+  const ensureStudySession = async () => {
+    if (activeSession) return activeSession
+    const createRes = await api.post('/sessions', {
+      courseId: currentSubject._id,
+      mode: 'study_room',
+      title: `${currentSubject.name} Study Session`,
+    })
+    const created = createRes.data.session
+    setActiveSession(created)
+    return created
+  }
+
   const handleSendChat = async (event) => {
     event?.preventDefault()
     if (!currentSubject || !isAuthenticated) return
@@ -326,19 +358,13 @@ export default function useStudyWorkspace(isAuthenticated) {
     setMessages((prev) => [...prev, userMsg])
 
     try {
-      let session = activeSession
-      if (!session) {
-        const createRes = await api.post('/sessions', {
-          courseId: currentSubject._id,
-          mode: 'study_room',
-          title: `${currentSubject.name} Study Session`,
-        })
-        session = createRes.data.session
-        setActiveSession(session)
-      }
+      const session = await ensureStudySession()
       const chatRes = await api.post(`/sessions/${session._id}/chat`, { message: text })
       setActiveSession(chatRes.data.session)
-      setMessages(chatRes.data.session?.context?.messages || [])
+      setMessages([
+        ...priorMessagesRef.current,
+        ...(chatRes.data.session?.context?.messages || []),
+      ])
       setLastSuggestions(chatRes.data.reply?.suggestions || [])
     } catch (err) {
       setMessages((prev) => [
@@ -358,13 +384,21 @@ export default function useStudyWorkspace(isAuthenticated) {
   }
 
   const handleWrapUp = async () => {
-    if (!currentSubject || !isAuthenticated || !activeSession) return
+    if (!currentSubject || !isAuthenticated || wrappingUp) return
+    setWrappingUp(true)
     try {
-      const res = await api.post(`/sessions/${activeSession._id}/wrap-up`)
+      const session = await ensureStudySession()
+      const res = await api.post(`/sessions/${session._id}/wrap-up`)
+      if (res.data.session) setActiveSession(res.data.session)
       setCheatSheet(res.data.cheatSheet || res.data.response || '')
       notify(`Generated cheat sheet for ${currentSubject.name}.`)
+      window.requestAnimationFrame(() => {
+        feedEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      })
     } catch (err) {
       notify(err.response?.data?.error || 'Could not generate wrap-up cheat sheet.')
+    } finally {
+      setWrappingUp(false)
     }
   }
 
@@ -380,7 +414,7 @@ export default function useStudyWorkspace(isAuthenticated) {
         questionCount: 5,
         difficulty: 'mixed',
         source: 'mixed',
-      })
+      }, { timeout: 120000 })
       const created = res.data.quiz
       setQuizzes((prev) => [created, ...prev])
       setActiveQuiz(created)
@@ -404,16 +438,49 @@ export default function useStudyWorkspace(isAuthenticated) {
         questionId: q.questionId,
         answer: quizAnswers[q.questionId] || '',
       }))
-      const res = await api.post(`/quizzes/${activeQuiz._id}/submit`, {
-        answers: answersPayload,
-      })
+      const res = await api.post(
+        `/quizzes/${activeQuiz._id}/submit`,
+        { answers: answersPayload },
+        { timeout: 120000 }
+      )
       setQuizResults(res.data)
       if (res.data.quiz) {
         setActiveQuiz(res.data.quiz)
         setQuizzes((prev) => prev.map((q) => (q._id === res.data.quiz._id ? res.data.quiz : q)))
+        if (res.data.alreadySubmitted) {
+          setQuizAnswers(buildQuizAnswersMap(res.data.quiz))
+        }
+      }
+      const [masteryRes, prioRes] = await Promise.all([
+        api.get(`/mastery/overview/${currentSubject._id}`).catch(() => ({ data: null })),
+        api.get(`/mastery/exam-priority/${currentSubject._id}`).catch(() => ({ data: null })),
+      ])
+      if (masteryRes.data) {
+        setMasteryOverview(masteryRes.data)
+      }
+      if (prioRes.data) {
+        setPriorityTopics(prioRes.data.rankings || prioRes.data.topics || [])
       }
       notify(`Graded ${currentSubject.name} drill.`)
     } catch (err) {
+      if (err.response?.status === 409) {
+        try {
+          const existing = await api.get(`/quizzes/${activeQuiz._id}`)
+          const quiz = existing.data.quiz
+          if (quiz) {
+            setActiveQuiz(quiz)
+            setQuizzes((prev) => prev.map((q) => (q._id === quiz._id ? quiz : q)))
+            setQuizAnswers(buildQuizAnswersMap(quiz))
+            setQuizResults(
+              quiz.results?.length ? { results: quiz.results, score: quiz.score ?? 0 } : null
+            )
+            notify('Loaded previously graded quiz results.')
+            return
+          }
+        } catch {
+          // fall through to generic error toast
+        }
+      }
       notify(err.response?.data?.error || 'Could not grade quiz.')
     } finally {
       setSubmittingQuiz(false)
@@ -474,6 +541,7 @@ export default function useStudyWorkspace(isAuthenticated) {
     chatInput,
     setChatInput,
     sendingChat,
+    wrappingUp,
     cheatSheet,
     lastSuggestions,
     feedEndRef,

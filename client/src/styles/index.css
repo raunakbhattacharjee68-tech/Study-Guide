@@ -3,47 +3,49 @@
 
 /* ==========================================================================
    StudyGroup AI — Design System (tasteskill 2.5)
-   Palette: Frost and slate (cool-white-slate) | Lit ground: Sand
+   Palette: Pine, Moss, Wheat & Linen
+   (rgb(30,59,47), rgb(127,140,106), rgb(200,180,138), rgb(245,240,230))
    Type: Geist + Geist Mono | Radius: Soft | Buttons: Arrow | Mark: Wordmark
    Zero violet/lavender anywhere.
    ========================================================================== */
 
 :root {
-  /* Palette: Frost and slate */
-  --p-bg: #f7f9fa;
-  --p-surface: #ecf0f2;
-  --p-card: #ffffff;
-  --p-ink: #1f3038;
-  --p-muted: #5d6b72;
-  --p-line: rgba(31, 48, 56, 0.13);
-  --p-line-strong: rgba(31, 48, 56, 0.22);
+  /* Palette: Pine & Warm Linen */
+  --p-bg: rgb(245, 240, 230);
+  --p-surface: #ebe4d5;
+  --p-card: #faf7f0;
+  --p-ink: rgb(30, 59, 47);
+  --p-muted: #546353;
+  --p-line: rgba(30, 59, 47, 0.13);
+  --p-line-strong: rgba(30, 59, 47, 0.24);
 
-  /* Single accent: deep architectural teal */
-  --p-accent: #0d7480;
-  --p-accent-hover: #0a5f69;
-  --p-accent-soft: rgba(13, 116, 128, 0.09);
-  --p-accent-ink: #ffffff;
+  /* Single accent: deep pine + moss tint */
+  --p-accent: rgb(30, 59, 47);
+  --p-accent-hover: #2a5241;
+  --p-accent-soft: rgba(127, 140, 106, 0.18);
+  --p-accent-ink: rgb(245, 240, 230);
+  --p-accent-text: #4d5e43;
 
-  /* Inverse dark slate (footer & dark accents) */
-  --p-inv-bg: #131d22;
-  --p-inv-surface: #1b2930;
-  --p-inv-ink: #f3f6f8;
-  --p-inv-muted: #96a8b2;
-  --p-inv-line: rgba(243, 246, 248, 0.14);
+  /* Inverse deep pine (footer, auth aside & code blocks) */
+  --p-inv-bg: rgb(30, 59, 47);
+  --p-inv-surface: #284d3d;
+  --p-inv-ink: rgb(245, 240, 230);
+  --p-inv-muted: rgb(200, 180, 138);
+  --p-inv-line: rgba(245, 240, 230, 0.16);
 
-  /* Semantic status (strictly muted, zero violet) */
-  --p-ok: #157347;
-  --p-ok-bg: #e8f5ee;
-  --p-warn: #9a5b13;
-  --p-warn-bg: #fdf4e7;
-  --p-err: #b42318;
-  --p-err-bg: #fef3f2;
+  /* Semantic status (earthy muted tones, zero violet) */
+  --p-ok: #265c3a;
+  --p-ok-bg: rgba(127, 140, 106, 0.22);
+  --p-warn: #8a5b19;
+  --p-warn-bg: rgba(200, 180, 138, 0.35);
+  --p-err: #9e2a22;
+  --p-err-bg: rgba(158, 42, 34, 0.11);
 
-  /* Lit ground behind product UI: Sand */
-  --ground-bg: #d9ccb7;
-  --ground-surface: #e9e0d2;
-  --ground-ink: #2a2622;
-  --ground-muted: #5a534a;
+  /* Lit ground behind product UI: Warm Wheat */
+  --ground-bg: rgb(200, 180, 138);
+  --ground-surface: #d6c5a0;
+  --ground-ink: rgb(30, 59, 47);
+  --ground-muted: #4b4736;
 
   /* Typography */
   --font-display: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -242,7 +244,7 @@ button, input, textarea, select {
 }
 
 .btn--inverse:hover:not(:disabled) {
-  background: #ffffff;
+  background: #fffaf0;
 }
 
 .btn--sm {
@@ -300,7 +302,7 @@ button, input, textarea, select {
 }
 
 .wordmark span {
-  color: var(--p-accent);
+  color: var(--p-accent-text);
 }
 
 .wordmark--inv {
@@ -308,7 +310,7 @@ button, input, textarea, select {
 }
 
 .wordmark--inv span {
-  color: #5cc4d0;
+  color: rgb(200, 180, 138);
 }
 
 .nav-links {
@@ -361,7 +363,7 @@ button, input, textarea, select {
 }
 
 .nav-signin:hover {
-  color: var(--p-accent);
+  color: var(--p-accent-text);
 }
 
 .nav-mobile-toggle {
@@ -528,12 +530,12 @@ button, input, textarea, select {
   color: var(--p-muted);
 }
 
-/* Lit Sand Stage & Live HTML Product Frame */
+/* Lit Wheat Stage & Live HTML Product Frame */
 .sand-stage {
   padding: 20px;
   border-radius: var(--r-lg);
   background: linear-gradient(155deg, var(--ground-surface) 0%, var(--ground-bg) 100%);
-  border: 1px solid rgba(42, 38, 34, 0.1);
+  border: 1px solid rgba(30, 59, 47, 0.12);
 }
 
 .app-frame {
@@ -541,7 +543,7 @@ button, input, textarea, select {
   background: var(--p-card);
   border: 1px solid var(--p-line);
   overflow: hidden;
-  box-shadow: 0 18px 40px rgba(31, 48, 56, 0.08);
+  box-shadow: 0 18px 40px rgba(30, 59, 47, 0.1);
 }
 
 .app-frame-bar {
@@ -565,7 +567,7 @@ button, input, textarea, select {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: rgba(31, 48, 56, 0.18);
+  background: rgba(30, 59, 47, 0.2);
 }
 
 .app-frame-body {
@@ -613,7 +615,7 @@ button, input, textarea, select {
 .app-frame-subject--active {
   background: var(--p-card);
   border-color: var(--p-line-strong);
-  color: var(--p-accent);
+  color: var(--p-accent-text);
 }
 
 .app-frame-pane {
@@ -643,7 +645,7 @@ button, input, textarea, select {
 
 .tag-mono--accent {
   background: var(--p-accent-soft);
-  color: var(--p-accent);
+  color: var(--p-accent-text);
 }
 
 .mock-bubble {
@@ -669,7 +671,7 @@ button, input, textarea, select {
   margin-top: 10px;
   font-family: var(--font-mono);
   font-size: 13px;
-  color: var(--p-accent);
+  color: var(--p-accent-text);
 }
 
 /* Feature cards (2x2 & split) */
@@ -713,7 +715,7 @@ button, input, textarea, select {
 .sys-card-meta {
   font-family: var(--font-mono);
   font-size: 13px;
-  color: var(--p-accent);
+  color: var(--p-accent-text);
 }
 
 /* Diagram card: Input -> Router -> 3 Parallel Agent Lanes (with quiet pulse) */
@@ -1012,13 +1014,13 @@ button, input, textarea, select {
 .alert-box--err {
   background: var(--p-err-bg);
   color: var(--p-err);
-  border: 1px solid rgba(180, 35, 24, 0.2);
+  border: 1px solid rgba(240, 118, 110, 0.28);
 }
 
 .alert-box--warn {
   background: var(--p-warn-bg);
   color: var(--p-warn);
-  border: 1px solid rgba(154, 91, 19, 0.22);
+  border: 1px solid rgba(229, 169, 78, 0.28);
 }
 
 @media (max-width: 900px) {
@@ -1116,8 +1118,8 @@ button, input, textarea, select {
 
 .ws-nav-btn--active {
   background: var(--p-accent-soft);
-  color: var(--p-accent);
-  border-color: rgba(13, 116, 128, 0.2);
+  color: var(--p-ink);
+  border-color: rgba(127, 140, 106, 0.45);
 }
 
 .ws-subject-list {
@@ -1297,13 +1299,13 @@ button, input, textarea, select {
 .ws-tab--active {
   background: var(--p-card);
   color: var(--p-ink);
-  box-shadow: 0 1px 3px rgba(31, 48, 56, 0.08);
+  box-shadow: 0 1px 3px rgba(30, 59, 47, 0.1);
 }
 
 .ws-tab span {
   font-family: var(--font-mono);
   font-size: 13px;
-  color: var(--p-accent);
+  color: var(--p-accent-text);
 }
 
 /* Per-mode Subject Gate */
@@ -1459,8 +1461,9 @@ button, input, textarea, select {
 
 .chat-msg--user {
   align-self: flex-end;
-  background: var(--p-ink);
-  color: var(--p-inv-ink);
+  background: rgb(30, 59, 47);
+  color: rgb(245, 240, 230);
+  border: 1px solid transparent;
   padding: 12px 16px;
 }
 
@@ -1469,7 +1472,7 @@ button, input, textarea, select {
   background: var(--p-card);
   border: 1px solid var(--p-line);
   color: var(--p-ink);
-  box-shadow: 0 1px 2px rgba(31, 48, 56, 0.04);
+  box-shadow: 0 1px 2px rgba(30, 59, 47, 0.05);
 }
 
 .chat-agent-tag {
@@ -1482,7 +1485,7 @@ button, input, textarea, select {
   font-weight: 500;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: var(--p-accent);
+  color: var(--p-accent-text);
 }
 
 .chat-markdown {
@@ -1549,7 +1552,7 @@ button, input, textarea, select {
 }
 
 .chat-msg--user .chat-markdown strong {
-  color: var(--p-inv-ink);
+  color: rgb(245, 240, 230);
 }
 
 .chat-markdown code {
@@ -1637,8 +1640,8 @@ button, input, textarea, select {
   padding: 5px 10px;
   border-radius: 7px;
   background: var(--p-accent-soft);
-  border: 1px solid rgba(13, 116, 128, 0.18);
-  color: var(--p-accent);
+  border: 1px solid rgba(127, 140, 106, 0.35);
+  color: var(--p-ink);
   font-size: 12.5px;
   line-height: 1.3;
 }
@@ -1653,8 +1656,8 @@ button, input, textarea, select {
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--p-card);
-  color: var(--p-accent-hover);
-  border: 1px solid rgba(13, 116, 128, 0.2);
+  color: var(--p-ink);
+  border: 1px solid rgba(30, 59, 47, 0.18);
 }
 
 .chat-citation-section {
@@ -1662,11 +1665,52 @@ button, input, textarea, select {
   font-size: 12px;
 }
 
+.chat-check-understanding {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--r-sm);
+  background: var(--p-accent-soft);
+  border: 1px solid rgba(127, 140, 106, 0.4);
+  border-left: 4px solid rgb(30, 59, 47);
+}
+
+.chat-check-understanding-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--p-accent-text);
+  margin-bottom: 6px;
+}
+
+.chat-check-understanding-body {
+  font-weight: 600;
+  color: var(--p-ink);
+  line-height: 1.5;
+}
+
+.chat-suggestions-wrap {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--p-bg);
+  border: 1px solid var(--p-line);
+}
+
+.chat-suggestions-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--p-muted);
+  margin-bottom: 10px;
+}
+
 .chat-suggestions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
 }
 
 .chip-btn {
@@ -1795,6 +1839,111 @@ button, input, textarea, select {
   color: var(--p-err);
 }
 
+.quiz-feedback {
+  margin-top: 4px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--p-line);
+  background: var(--p-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quiz-feedback--ok {
+  border-left: 4px solid var(--p-ok);
+}
+
+.quiz-feedback--err {
+  border-left: 4px solid var(--p-err);
+}
+
+.quiz-feedback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quiz-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.quiz-badge--ok {
+  background: var(--p-ok-bg);
+  color: var(--p-ok);
+}
+
+.quiz-badge--err {
+  background: var(--p-err-bg);
+  color: var(--p-err);
+}
+
+.quiz-feedback-body {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--p-ink);
+}
+
+.quiz-correct-box {
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--p-ink);
+}
+
+.quiz-correct-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--p-accent-text);
+  margin-bottom: 4px;
+}
+
+.quiz-citation-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.quiz-score-banner {
+  padding: 14px 18px;
+  border-radius: var(--r-md);
+  background: var(--p-accent-soft);
+  border: 1px solid var(--p-line-strong);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.quiz-score-value {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--p-ink);
+}
+
+.quiz-score-missed {
+  font-size: 13.5px;
+  color: var(--p-muted);
+}
+
 /* Modal & Toast */
 .modal-backdrop {
   position: fixed;
@@ -1869,8 +2018,8 @@ button, input, textarea, select {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04); /* adjust for light mode if needed */
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
 }
 
 .ws-profile-user {

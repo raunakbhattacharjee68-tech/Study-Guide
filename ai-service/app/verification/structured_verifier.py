@@ -18,6 +18,7 @@ Compare the student's claim ONLY against the provided evidence:
 - Return verdict="supported" if the evidence clearly confirms the claim.
 - Return verdict="contradicted" if the evidence clearly refutes the claim, and provide the accurate correct_version.
 - Return verdict="unclear" if the evidence is silent, ambiguous, or insufficient.
+Write a clear, thorough 2-4 sentence explanation in `evidence` explaining why the claim is supported, contradicted, or incomplete using specific details from the source material, and always provide a complete `correct_version` when contradicted or unclear.
 Set cited_index to the 1-based index of the evidence item that best supports your verdict (or 0 if unclear)."""
 
 

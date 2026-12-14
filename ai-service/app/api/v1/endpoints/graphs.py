@@ -72,6 +72,8 @@ async def run_study_room_graph(
                 "confidence": 0.0,
                 "suggestions": [],
                 "socratic_attempts": memory.socratic_attempts,
+                "socratic_history": list(memory.socratic_history),
+                "last_tutor_question": memory.last_tutor_question,
                 "mistake_log": list(memory.mistake_log),
             },
             context=GraphContext(retriever=retriever),
@@ -79,6 +81,10 @@ async def run_study_room_graph(
         memory.socratic_attempts = int(
             final_state.get("socratic_attempts", memory.socratic_attempts)
         )
+        if "socratic_history" in final_state:
+            memory.socratic_history = list(final_state["socratic_history"])
+        if "last_tutor_question" in final_state:
+            memory.last_tutor_question = str(final_state["last_tutor_question"])
         if "mistake_log" in final_state:
             memory.mistake_log = list(final_state["mistake_log"])
         _graph_runs[run_id] = {

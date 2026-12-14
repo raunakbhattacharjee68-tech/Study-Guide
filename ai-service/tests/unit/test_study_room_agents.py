@@ -197,6 +197,60 @@ async def test_skeptic_ladder_probes_on_unclear_and_corrects_on_contradiction(
     )
     assert stuck_result["mode"] == "hard_correction"
     assert stuck_result["mistake_entry"] is not None
+    assert stuck_result["socratic_attempts"] == 0
+    assert stuck_result["socratic_history"] == []
+
+
+@pytest.mark.asyncio
+async def test_skeptic_strict_limit_of_5_probes_answers_previous_and_resets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_prompts: list[str] = []
+
+    def _mock_skeptic(schema, msgs):
+        captured_prompts.append(msgs[-1].content)
+        probe_num = len(captured_prompts)
+        return {
+            "socratic_question": f"What if edge case #{probe_num}?",
+            "hard_correction": "Here are the correct answers for all previous questions.",
+        }
+
+    _patch_gemini(monkeypatch, skeptic_agent, _mock_skeptic)
+
+    attempts = 0
+    history: list[dict[str, str]] = []
+    for i in range(1, 6):
+        res = await run_skeptic_agent(
+            student_claim=f"Attempt {i}",
+            user_id="u1",
+            course_id="c1",
+            topic="Graphs",
+            socratic_attempts=attempts,
+            socratic_history=history,
+            verifier_result=VerifierResult(verdict="unclear", evidence="", source="none"),
+        )
+        assert res["mode"] == "socratic_probe"
+        assert res["socratic_attempts"] == i
+        assert len(res["socratic_history"]) == i
+        attempts = res["socratic_attempts"]
+        history = res["socratic_history"]
+
+    # 6th call after 5 probes must force hard_correction even on unclear verdict and reset
+    final_res = await run_skeptic_agent(
+        student_claim="Attempt 6",
+        user_id="u1",
+        course_id="c1",
+        topic="Graphs",
+        socratic_attempts=attempts,
+        socratic_history=history,
+        verifier_result=VerifierResult(verdict="unclear", evidence="", source="none"),
+    )
+    assert final_res["mode"] == "hard_correction"
+    assert final_res["socratic_attempts"] == 0
+    assert final_res["socratic_history"] == []
+    correction_prompt = captured_prompts[-1]
+    for i in range(1, 6):
+        assert f"What if edge case #{i}?" in correction_prompt
 
 
 @pytest.mark.asyncio
@@ -360,3 +414,103 @@ async def test_study_room_graph_auto_routes_and_wraps_up(
     assert wrap_state["mode"] == "wrap_up"
     assert "❌ HTTP is stateful by default." in wrap_state["cheat_sheet_markdown"]
     assert "💡 HTTP forgets every request." in wrap_state["cheat_sheet_markdown"]
+
+
+@pytest.mark.asyncio
+async def test_tutor_follow_up_question_hands_off_to_skeptic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    router_inputs: list[str] = []
+    verifier_inputs: list[str] = []
+
+    def _mock_router(schema, msgs):
+        content = msgs[-1].content
+        router_inputs.append(content)
+        if "Previous Tutor Follow-Up Question:" in content:
+            return {"route": "skeptic", "topic": "Prim vs Kruskal"}
+        return {"route": "tutor", "topic": "Prim vs Kruskal"}
+
+    def _mock_verifier(schema, msgs):
+        verifier_inputs.append(msgs[-1].content)
+        return {
+            "verdict": "unclear",
+            "evidence": "Prim's uses a priority queue on vertices.",
+            "correct_version": "",
+            "cited_index": 1,
+        }
+
+    _patch_gemini(monkeypatch, router_agent, _mock_router)
+    _patch_gemini(monkeypatch, verifier_mod, _mock_verifier)
+    _patch_gemini(
+        monkeypatch,
+        tutor_agent,
+        lambda schema, _: TutorOutput(
+            answer="Prim's grows one tree from a root using a priority queue.",
+            cited_chunk_indices=[1],
+            follow_up_question="Why is Prim's preferred over Kruskal's on dense graphs?",
+            follow_up_suggestions=["What is Kruskal's time complexity?"],
+        ).model_dump(),
+    )
+    _patch_gemini(
+        monkeypatch,
+        skeptic_agent,
+        lambda schema, _: {
+            "socratic_question": "What if the graph has very few edges instead?",
+            "hard_correction": "",
+        },
+    )
+
+    retriever = _DummyRetriever(
+        [
+            {
+                "document_id": "MST",
+                "page_number": 5,
+                "section": "Prim",
+                "text": "Prim's algorithm is well-suited for dense graphs.",
+                "rerank_score": 3.0,
+            }
+        ]
+    )
+
+    tutor_state = await study_room_graph.ainvoke(
+        {
+            "user_id": "u1",
+            "course_id": "c1",
+            "message": "Explain Prim's algorithm",
+            "route": "auto",
+            "mistake_log": [],
+            "socratic_attempts": 0,
+            "socratic_history": [],
+            "last_tutor_question": "",
+        },
+        context=GraphContext(retriever=retriever),
+    )
+
+    assert tutor_state["mode"] == "tutor"
+    assert "Why is Prim's preferred over Kruskal's on dense graphs?" in tutor_state["response"]
+    assert (
+        tutor_state["last_tutor_question"]
+        == "Why is Prim's preferred over Kruskal's on dense graphs?"
+    )
+
+    # Student answers the Tutor's follow-up question -> Router routes to Skeptic & Verifier checks both
+    skeptic_state = await study_room_graph.ainvoke(
+        {
+            "user_id": "u1",
+            "course_id": "c1",
+            "message": "Because it avoids sorting all edges.",
+            "route": "auto",
+            "mistake_log": tutor_state["mistake_log"],
+            "socratic_attempts": tutor_state["socratic_attempts"],
+            "socratic_history": tutor_state["socratic_history"],
+            "last_tutor_question": tutor_state["last_tutor_question"],
+        },
+        context=GraphContext(retriever=retriever),
+    )
+
+    assert "Why is Prim's preferred over Kruskal's on dense graphs?" in router_inputs[-1]
+    assert "Why is Prim's preferred over Kruskal's on dense graphs?" in verifier_inputs[-1]
+    assert "Because it avoids sorting all edges." in verifier_inputs[-1]
+    assert skeptic_state["mode"] == "socratic_probe"
+    assert skeptic_state["socratic_attempts"] == 1
+    assert skeptic_state["last_tutor_question"] == ""

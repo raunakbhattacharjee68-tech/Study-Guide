@@ -29,18 +29,28 @@ async def _call_skeptic_llm(system_prompt: str, user_prompt: str) -> SkepticLLMO
     )
 
 
+MAX_SOCRATIC_ATTEMPTS = 5
+
+
 async def run_skeptic_agent(
     student_claim: str,
     user_id: str,
     course_id: str,
     topic: str = "General",
     socratic_attempts: int = 0,
+    socratic_history: list[dict[str, str]] | None = None,
+    tutor_question: str = "",
     retriever: Any | None = None,
     verifier_result: VerifierResult | None = None,
 ) -> dict[str, Any]:
     """Evaluate student reasoning via Verifier and apply the Socratic escalation ladder."""
+    claim_for_verifier = (
+        f"Question asked to student: {tutor_question}\nStudent's answer: {student_claim}"
+        if tutor_question.strip()
+        else student_claim
+    )
     verification = verifier_result or await verify_claim(
-        claim=student_claim,
+        claim=claim_for_verifier,
         user_id=user_id,
         course_id=course_id,
         retriever=retriever,
@@ -50,10 +60,14 @@ async def run_skeptic_agent(
     has_evidence = bool(verification.evidence and verification.source != "none")
 
     # Escalation ladder:
-    # 1. Contradicted with evidence -> hard correction with source + why it fails
-    # 2. Contradicted + already asked Socratic question twice (attempts >= 2) -> state correction anyway
-    # 3. Unclear or supported -> ask Socratic "what if...?" question
-    should_correct = is_contradicted and (has_evidence or socratic_attempts >= 2)
+    # 1. Strict limit of 5 Socratic probes reached -> give correct answers for all previous questions & reset
+    # 2. Contradicted with evidence -> hard correction with source + why it fails & reset
+    # 3. Contradicted + already asked Socratic question twice (attempts >= 2) -> state correction anyway & reset
+    # 4. Unclear or supported -> ask Socratic "what if...?" question
+    limit_reached = socratic_attempts >= MAX_SOCRATIC_ATTEMPTS
+    should_correct = limit_reached or (
+        is_contradicted and (has_evidence or socratic_attempts >= 2)
+    )
 
     mistake_entry: MistakeEntry | None = None
     if is_contradicted:
@@ -74,15 +88,20 @@ async def run_skeptic_agent(
                 evidence=verification.evidence,
                 correct_version=verification.correct_version,
                 source_ref=verification.page_or_url,
+                socratic_history=socratic_history,
+                limit_reached=limit_reached,
+                tutor_question=tutor_question,
             ),
         )
-        correction_text = (
-            llm_out.hard_correction
-            or f"{verification.correct_version or verification.evidence} ({verification.page_or_url})"
+        fallback_correction = (
+            f"{verification.correct_version or verification.evidence} ({verification.page_or_url})"
+            if (verification.correct_version or verification.evidence)
+            else "We have reached the maximum of 5 Socratic probes. Let's review the accurate answers and start fresh."
         )
+        correction_text = llm_out.hard_correction or fallback_correction
         return {
             "mode": "hard_correction",
-            "is_factually_incorrect": True,
+            "is_factually_incorrect": is_contradicted,
             "response": correction_text,
             "correction": correction_text,
             "socratic_question": None,
@@ -91,7 +110,8 @@ async def run_skeptic_agent(
             "page_or_url": verification.page_or_url,
             "citation": verification.citation,
             "mistake_entry": mistake_entry,
-            "socratic_attempts": socratic_attempts,
+            "socratic_attempts": 0,
+            "socratic_history": [],
         }
 
     llm_out = await _call_skeptic_llm(
@@ -101,12 +121,22 @@ async def run_skeptic_agent(
             topic=topic,
             verdict=verification.verdict,
             evidence=verification.evidence,
+            tutor_question=tutor_question,
         ),
     )
     question_text = (
         llm_out.socratic_question
         or "What if an edge case violates that assumption—how would your explanation hold up?"
     )
+    recorded_claim = (
+        f"[Answering: {tutor_question}] {student_claim}"
+        if tutor_question.strip()
+        else student_claim
+    )
+    updated_history = [
+        *(socratic_history or []),
+        {"student_claim": recorded_claim, "socratic_question": question_text},
+    ]
     return {
         "mode": "socratic_probe",
         "is_factually_incorrect": is_contradicted,
@@ -119,4 +149,5 @@ async def run_skeptic_agent(
         "citation": verification.citation,
         "mistake_entry": mistake_entry,
         "socratic_attempts": socratic_attempts + 1,
+        "socratic_history": updated_history,
     }

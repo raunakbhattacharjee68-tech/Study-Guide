@@ -4,6 +4,8 @@ import AutoGrowTextarea from '../common/AutoGrowTextarea'
 import CitationPill from './CitationPill'
 import { formatMessageBlocks } from './studyUtils'
 
+const CHECK_UNDERSTANDING_RE = /^\*{0,2}Check your understanding:\*{0,2}\s*/i
+
 function ChatMessageItem({ msg }) {
   const isUser = msg.role === 'user'
   const agentLabel = msg.agent || 'tutor'
@@ -11,6 +13,19 @@ function ChatMessageItem({ msg }) {
   const { blocks, trailingCitations } = isUser
     ? { blocks: [{ text: msg.content, citations: [] }], trailingCitations: [] }
     : formatMessageBlocks(msg)
+
+  const contentBlocks = []
+  let checkQuestionBlock = null
+  for (const block of blocks) {
+    if (!isUser && CHECK_UNDERSTANDING_RE.test(block.text)) {
+      checkQuestionBlock = {
+        ...block,
+        text: block.text.replace(CHECK_UNDERSTANDING_RE, '').trim(),
+      }
+    } else {
+      contentBlocks.push(block)
+    }
+  }
 
   return (
     <div className={`chat-msg ${isUser ? 'chat-msg--user' : 'chat-msg--assistant'}`}>
@@ -21,7 +36,7 @@ function ChatMessageItem({ msg }) {
         </div>
       )}
       <div className="chat-blocks">
-        {blocks.map((block, bIdx) => (
+        {contentBlocks.map((block, bIdx) => (
           <div className="chat-block" key={bIdx}>
             <MarkdownMathRenderer content={block.text} />
             {block.citations.length > 0 && (
@@ -34,6 +49,14 @@ function ChatMessageItem({ msg }) {
           </div>
         ))}
       </div>
+      {checkQuestionBlock && (
+        <div className="chat-check-understanding">
+          <div className="chat-check-understanding-label">Check your understanding</div>
+          <div className="chat-check-understanding-body">
+            <MarkdownMathRenderer content={checkQuestionBlock.text} />
+          </div>
+        </div>
+      )}
       {trailingCitations.length > 0 && (
         <div className="chat-citations">
           <span className="chat-citations-label">Sources</span>
@@ -137,17 +160,20 @@ export default function StudyRoomView({
           )}
 
           {lastSuggestions.length > 0 && (
-            <div className="chat-suggestions">
-              {lastSuggestions.map((s, i) => (
-                <button
-                  type="button"
-                  key={i}
-                  className="chip-btn"
-                  onClick={() => onChangeChatInput(s)}
-                >
-                  {s}
-                </button>
-              ))}
+            <div className="chat-suggestions-wrap">
+              <div className="chat-suggestions-label">You might wonder</div>
+              <div className="chat-suggestions">
+                {lastSuggestions.map((s, i) => (
+                  <button
+                    type="button"
+                    key={i}
+                    className="chip-btn"
+                    onClick={() => onChangeChatInput(s)}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

@@ -117,6 +117,7 @@ export default function StudyApp() {
           onOpenSidebar={() => setSidebarOpen(true)}
           onChangeSubject={ws.clearSubjectForCurrentMode}
           onWrapUp={ws.handleWrapUp}
+          wrappingUp={ws.wrappingUp}
           onGenerateQuiz={ws.handleGenerateQuiz}
           generatingQuiz={ws.generatingQuiz}
         >

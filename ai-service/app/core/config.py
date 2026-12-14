@@ -1,4 +1,5 @@
 """Settings for the Tutor Agent service."""
+import os
 from functools import lru_cache
 from typing import List
 
@@ -29,6 +30,9 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str = ""
     GROQ_MODEL: str = "openai/gpt-oss-120b"
     GROQ_FAST_MODEL: str = "llama-3.1-8b-instant"
+    GROQ_TPM_LIMIT: int = 7500
+    GROQ_RPM_LIMIT: int = 28
+    GROQ_MAX_CONCURRENT: int = 2
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     LLM_MODEL: str = "gpt-4o-mini"
@@ -38,6 +42,7 @@ class Settings(BaseSettings):
 
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
     RERANKER_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    HF_TOKEN: str = ""
 
     CHUNK_SIZE: int = 1000
     CHUNK_OVERLAP: int = 200
@@ -104,3 +109,5 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+if settings.HF_TOKEN and "HF_TOKEN" not in os.environ:
+    os.environ["HF_TOKEN"] = settings.HF_TOKEN

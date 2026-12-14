@@ -190,9 +190,9 @@ async def test_quizmaster_grades_via_verifier_and_syncs_mode1_and_mongo(
     assert memory.missed_topics == ["UDP"]
     assert len(memory.mistake_log) == 1
 
-    # MongoDB updated
+    # MongoDB updated (quiz_attempts only; Node backend owns masteries)
     assert len(inserted_attempts) == 1
-    assert len(updated_mastery) == 2
+    assert len(updated_mastery) == 0
 
 
 @pytest.mark.asyncio

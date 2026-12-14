@@ -281,7 +281,7 @@ async def count_and_update_pyq_frequencies(
 ) -> dict[str, int]:
     """Match PYQ questions to syllabus topics and increment pyqFrequency counts."""
     if parsed_text is not None:
-        chunks = [parsed_text] if parsed_text.strip() else []
+        chunks = [{"text": parsed_text}] if parsed_text.strip() else []
     else:
         chunks = await parse_pdf(pdf_bytes, "pyq", chunk_tokens=800)
     if not chunks:

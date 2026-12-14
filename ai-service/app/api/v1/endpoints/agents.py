@@ -101,6 +101,7 @@ async def skeptic_agent(
     session_id = str(ctx.get("session_id", "default"))
     memory = session_store.get(request.user_id, request.course_id, session_id)
     attempts = int(ctx.get("socratic_attempts", memory.socratic_attempts))
+    history = list(ctx.get("socratic_history", memory.socratic_history))
 
     try:
         result = await run_skeptic_agent(
@@ -109,12 +110,14 @@ async def skeptic_agent(
             course_id=request.course_id,
             topic=request.topic,
             socratic_attempts=attempts,
+            socratic_history=history,
             retriever=retriever,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     memory.socratic_attempts = result["socratic_attempts"]
+    memory.socratic_history = list(result.get("socratic_history", []))
     if result.get("mistake_entry") is not None:
         memory.mistake_log.append(result["mistake_entry"])
 
@@ -158,6 +161,8 @@ async def study_room_endpoint(
                 "confidence": 0.0,
                 "suggestions": [],
                 "socratic_attempts": memory.socratic_attempts,
+                "socratic_history": list(memory.socratic_history),
+                "last_tutor_question": memory.last_tutor_question,
                 "mistake_log": list(memory.mistake_log),
                 "missed_topics": list(memory.missed_topics),
             },
@@ -167,6 +172,10 @@ async def study_room_endpoint(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     memory.socratic_attempts = int(final_state.get("socratic_attempts", memory.socratic_attempts))
+    if "socratic_history" in final_state:
+        memory.socratic_history = list(final_state["socratic_history"])
+    if "last_tutor_question" in final_state:
+        memory.last_tutor_question = str(final_state["last_tutor_question"])
     if "mistake_log" in final_state:
         memory.mistake_log = list(final_state["mistake_log"])
 

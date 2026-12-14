@@ -29,6 +29,13 @@ class TutorOutput(BaseModel):
             "to form the answer."
         ),
     )
+    follow_up_question: str = Field(
+        default="",
+        description=(
+            "One short, thought-provoking question based on the solution just provided "
+            "to check the student's understanding."
+        ),
+    )
     follow_up_suggestions: list[str] = Field(
         default_factory=list,
         description="Two short, exam-relevant follow-up questions.",

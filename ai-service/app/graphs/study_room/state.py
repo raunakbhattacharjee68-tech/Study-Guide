@@ -24,6 +24,8 @@ class StudyRoomState(TypedDict, total=False):
     suggestions: list[str]
     mode: str
     socratic_attempts: int
+    socratic_history: list[dict[str, str]]
+    last_tutor_question: str
     mistake_log: list[MistakeEntry]
     missed_topics: list[str]
     status_indicator: str
@@ -33,6 +35,8 @@ class StudyRoomState(TypedDict, total=False):
 @dataclass
 class SessionMemory:
     socratic_attempts: int = 0
+    socratic_history: list[dict[str, str]] = field(default_factory=list)
+    last_tutor_question: str = ""
     mistake_log: list[MistakeEntry] = field(default_factory=list)
     missed_topics: list[str] = field(default_factory=list)
 

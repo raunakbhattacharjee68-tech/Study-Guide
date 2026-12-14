@@ -86,3 +86,33 @@ async def test_syllabus_seeding_and_pyq_frequency_populate_ranker(
     assert rankings[0].topic_id == "bcnf"  # 0.5 * 5 = 2.5
     assert rankings[1].topic_id == "fd"  # 0.5 * 2 + prereq boost
     assert rankings[1].prerequisite_boost > 0.0
+
+
+@pytest.mark.asyncio
+async def test_count_pyq_frequencies_with_parsed_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fallback_course_data.clear()
+    _fallback_course_data[("u2", "c2")] = {
+        "topics": {
+            "bcnf": {"topic_id": "bcnf", "topic_name": "BCNF", "mastery_score": 0.5},
+        },
+        "adjacency": {},
+        "pyq_frequency": {"bcnf": 0.0},
+    }
+    monkeypatch.setattr(extractor_mod, "get_mongodb_client", lambda: None)
+
+    def _llm_payload(schema: Any, msgs: Any) -> dict[str, Any]:
+        return {"counts": [{"topic_id": "bcnf", "count": 3}]}
+
+    _patch_gemini(monkeypatch, extractor_mod, _llm_payload)
+
+    async def _fail_if_called(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        raise AssertionError("parse_pdf should not be called when parsed_text is provided")
+
+    monkeypatch.setattr(extractor_mod, "parse_pdf", _fail_if_called)
+
+    counts = await count_and_update_pyq_frequencies(
+        b"%PDF", "u2", "c2", parsed_text="Q1: Explain BCNF."
+    )
+    assert counts == {"bcnf": 3}

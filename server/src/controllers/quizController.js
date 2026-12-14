@@ -98,7 +98,12 @@ export async function submitQuiz(req, res, next) {
       return res.status(404).json({ error: 'Quiz not found' })
     }
     if (quiz.status === 'completed') {
-      return res.status(409).json({ error: 'Quiz has already been submitted' })
+      return res.json({
+        quiz,
+        results: quiz.results || [],
+        score: quiz.score ?? 0,
+        alreadySubmitted: true,
+      })
     }
 
     const questionById = new Map(
@@ -126,20 +131,25 @@ export async function submitQuiz(req, res, next) {
     })
 
     const drillResult = graded.result || {}
-    const results = (drillResult.results || []).map((r) => ({
-      questionId: r.question_id,
-      userAnswer: submissions.find((s) => s.question_id === r.question_id)?.user_answer,
-      isCorrect: Boolean(r.is_correct),
-      explanation: r.feedback || r.correct_version || '',
-      citation: r.citation
-        ? {
-            documentId: r.citation.document_id,
-            pageNumber: r.citation.page_number,
-            section: r.citation.section,
-            quote: r.citation.snippet,
-          }
-        : undefined,
-    }))
+    const results = (drillResult.results || []).map((r) => {
+      const q = questionById.get(r.question_id)
+      const expected = q?.correctAnswer != null ? String(q.correctAnswer) : ''
+      return {
+        questionId: r.question_id,
+        userAnswer: submissions.find((s) => s.question_id === r.question_id)?.user_answer,
+        isCorrect: Boolean(r.is_correct),
+        correctAnswer: r.correct_version || expected,
+        explanation: r.feedback || r.correct_version || expected || '',
+        citation: r.citation
+          ? {
+              documentId: r.citation.document_id || r.citation.title || r.citation.url,
+              pageNumber: r.citation.page_number,
+              section: r.citation.section,
+              quote: r.citation.snippet,
+            }
+          : q?.citation,
+      }
+    })
 
     const score = drillResult.total > 0 ? drillResult.score / drillResult.total : 0
 
@@ -169,11 +179,19 @@ export async function submitQuiz(req, res, next) {
           $set: {
             topicName: existing?.topicName || topicId,
             score: nextScore,
-            lastStudied: new Date(),
+            lastPracticedAt: new Date(),
           },
           $inc: {
-            attempts: stat.attempts,
+            totalAttempts: stat.attempts,
             correctAttempts: stat.correct,
+          },
+          $push: {
+            history: {
+              score: nextScore,
+              timestamp: new Date(),
+              source: 'quiz',
+              quizId: quiz._id,
+            },
           },
           $setOnInsert: {
             userId: req.userId,
