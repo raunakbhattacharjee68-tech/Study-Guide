@@ -18,6 +18,9 @@ class QuizArenaState(TypedDict, total=False):
     action: str  # "generate" | "grade"
     topic: str
     num_questions: int
+    syllabus_text: str
+    subject_name: str
+    has_pyq: bool
     topic_stats: list[dict[str, Any]]
     adjacency_list: dict[str, list[str]]
     ranked_topics: list[TopicRankItem]

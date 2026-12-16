@@ -16,6 +16,7 @@ export default function useStudyWorkspace(isAuthenticated) {
     study: null,
     arena: null,
     materials: null,
+    summaries: null,
   })
 
   // Subject create / edit modal
@@ -54,6 +55,13 @@ export default function useStudyWorkspace(isAuthenticated) {
   // Materials / text syllabus editor state
   const [syllabusDraft, setSyllabusDraft] = useState('')
   const [savingSyllabus, setSavingSyllabus] = useState(false)
+
+  // Summaries & Formulas state
+  const [summaries, setSummaries] = useState([])
+  const [activeSummary, setActiveSummary] = useState(null)
+  const [selectedSummaryDocIds, setSelectedSummaryDocIds] = useState([])
+  const [summaryMode, setSummaryMode] = useState('summary')
+  const [generatingSummary, setGeneratingSummary] = useState(false)
 
   // Toast notification
   const [toast, setToast] = useState('')
@@ -170,7 +178,7 @@ export default function useStudyWorkspace(isAuthenticated) {
         )
         setMasteryOverview(masteryRes.data)
 
-        if (readinessRes.data?.mode2Ready) {
+        if (readinessRes.data?.hasPyq) {
           try {
             const prioRes = await api.get(`/mastery/exam-priority/${subject._id}`)
             setPriorityTopics(prioRes.data.rankings || prioRes.data.topics || [])
@@ -180,6 +188,20 @@ export default function useStudyWorkspace(isAuthenticated) {
         } else {
           setPriorityTopics([])
         }
+      } else if (activeMode === 'summaries') {
+        const summariesRes = await api.get('/summaries', {
+          params: { courseId: subject._id, limit: 30 },
+        })
+        const list = summariesRes.data.summaries || []
+        setSummaries(list)
+        setActiveSummary(list[0] || null)
+        const completedDocIds = (docsRes.data.documents || [])
+          .filter((d) => d.status === 'completed')
+          .map((d) => d._id)
+        setSelectedSummaryDocIds((prev) => {
+          const valid = prev.filter((id) => completedDocIds.includes(id))
+          return valid.length > 0 ? valid : completedDocIds.slice(0, 1)
+        })
       }
     } catch (err) {
       notify(err.response?.data?.error || 'Could not load subject workspace.')
@@ -422,7 +444,7 @@ export default function useStudyWorkspace(isAuthenticated) {
     } catch (err) {
       notify(
         err.response?.data?.error ||
-          'Could not generate quiz. Upload Notes and PYQ PDFs for this subject first.'
+          'Could not generate quiz. Add a text syllabus for this subject first.'
       )
     } finally {
       setGeneratingQuiz(false)
@@ -511,6 +533,70 @@ export default function useStudyWorkspace(isAuthenticated) {
     )
   }
 
+  const toggleSummaryDocId = (docId) => {
+    setSelectedSummaryDocIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
+    )
+  }
+
+  const selectAllSummaryDocs = (docIds) => {
+    setSelectedSummaryDocIds(docIds)
+  }
+
+  const clearSummaryDocs = () => {
+    setSelectedSummaryDocIds([])
+  }
+
+  const handleGenerateSummary = async () => {
+    if (!currentSubject || !isAuthenticated || generatingSummary) return
+    if (selectedSummaryDocIds.length === 0) {
+      notify('Select at least one uploaded PDF first.')
+      return
+    }
+    setGeneratingSummary(true)
+    try {
+      const res = await api.post(
+        '/summaries',
+        {
+          courseId: currentSubject._id,
+          mode: summaryMode,
+          documentIds: selectedSummaryDocIds,
+        },
+        { timeout: 120000 }
+      )
+      const created = res.data.summary
+      setSummaries((prev) => [created, ...prev])
+      setActiveSummary(created)
+      notify(
+        summaryMode === 'formulas'
+          ? `Generated formula sheet for ${selectedSummaryDocIds.length} PDF(s).`
+          : `Generated summary for ${selectedSummaryDocIds.length} PDF(s).`
+      )
+    } catch (err) {
+      notify(
+        err.response?.data?.error ||
+          'Could not generate summary. Make sure your selected PDFs finished indexing.'
+      )
+    } finally {
+      setGeneratingSummary(false)
+    }
+  }
+
+  const handleDeleteSummary = async (summaryId) => {
+    if (!isAuthenticated || !summaryId) return
+    try {
+      await api.delete(`/summaries/${summaryId}`)
+      setSummaries((prev) => {
+        const next = prev.filter((s) => s._id !== summaryId)
+        setActiveSummary((curr) => (curr?._id === summaryId ? next[0] || null : curr))
+        return next
+      })
+      notify('Summary deleted.')
+    } catch (err) {
+      notify(err.response?.data?.error || 'Could not delete summary.')
+    }
+  }
+
   return {
     mode,
     setMode,
@@ -568,6 +654,19 @@ export default function useStudyWorkspace(isAuthenticated) {
     setSyllabusDraft,
     savingSyllabus,
     handleSaveSyllabusText,
+
+    summaries,
+    activeSummary,
+    setActiveSummary,
+    selectedSummaryDocIds,
+    summaryMode,
+    setSummaryMode,
+    generatingSummary,
+    toggleSummaryDocId,
+    selectAllSummaryDocs,
+    clearSummaryDocs,
+    handleGenerateSummary,
+    handleDeleteSummary,
 
     toast,
   }

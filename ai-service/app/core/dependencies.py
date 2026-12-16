@@ -1,5 +1,5 @@
 import hmac
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import Header, HTTPException, Request, status
 
@@ -9,6 +9,10 @@ from app.retrieval.hybrid import HybridRetriever
 
 def get_retriever(request: Request) -> HybridRetriever:
     return request.app.state.retriever
+
+
+def get_qdrant(request: Request) -> Any:
+    return request.app.state.qdrant
 
 
 async def verify_internal_token(

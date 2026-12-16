@@ -30,7 +30,7 @@ async def ensure_collection(client: AsyncQdrantClient) -> None:
         )
 
     collection = await client.get_collection(collection_name=name)
-    for field in ("user_id", "course_id", "document_type", "file_hash"):
+    for field in ("user_id", "course_id", "document_type", "file_hash", "document_id"):
         if field not in collection.payload_schema:
             await client.create_payload_index(
                 collection_name=name,

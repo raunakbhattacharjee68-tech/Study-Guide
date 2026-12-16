@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
+  BookOpen,
   FileText,
   LogOut,
   MessageCircle,
@@ -14,6 +15,7 @@ const MODE_NAV_ITEMS = [
   { key: "study", label: "Study Room", Icon: MessageCircle },
   { key: "arena", label: "Exam & Quiz Arena", Icon: Trophy },
   { key: "materials", label: "Materials & Syllabus", Icon: FileText },
+  { key: "summaries", label: "Summarize", Icon: BookOpen },
 ];
 
 /**

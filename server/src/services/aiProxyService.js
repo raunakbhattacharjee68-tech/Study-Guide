@@ -82,7 +82,7 @@ export async function forwardPdf({ kind, courseId, userId, file }) {
   return response.json()
 }
 
-export async function callAiService(path, { method = 'POST', body } = {}) {
+export async function callAiService(path, { method = 'POST', body, timeoutMs = AI_TIMEOUT_MS } = {}) {
   const base = process.env.AI_SERVICE_URL || 'http://localhost:8000'
   const options = {
     method,
@@ -92,7 +92,7 @@ export async function callAiService(path, { method = 'POST', body } = {}) {
     options.body = JSON.stringify(body)
   }
 
-  const response = await fetchWithTimeout(`${base}${path}`, options, AI_TIMEOUT_MS)
+  const response = await fetchWithTimeout(`${base}${path}`, options, timeoutMs)
   if (!response.ok) {
     const detail = await response.text()
     const error = new Error(detail || `AI service request failed (${response.status})`)
@@ -161,6 +161,7 @@ export function generateQuizDrill({
   numQuestions = 5,
   syllabusText = '',
   subjectName = '',
+  hasPyq,
 }) {
   return callAiService('/api/v1/agents/quizmaster', {
     body: {
@@ -173,6 +174,7 @@ export function generateQuizDrill({
         num_questions: numQuestions,
         syllabus_text: syllabusText || '',
         subject_name: subjectName || '',
+        ...(hasPyq !== undefined ? { has_pyq: Boolean(hasPyq) } : {}),
       },
     },
   })
@@ -227,5 +229,26 @@ export function extractSyllabusTopics({ userId, courseId, syllabusText }) {
       course_id: String(courseId),
       syllabus_text: syllabusText || '',
     },
+  })
+}
+
+export function generateDocumentSummary({
+  userId,
+  courseId,
+  mode = 'summary',
+  documents = [],
+  syllabusText = '',
+  subjectName = '',
+}) {
+  return callAiService('/api/v1/agents/summarizer/documents', {
+    body: {
+      user_id: String(userId),
+      course_id: String(courseId),
+      mode,
+      documents,
+      syllabus_text: syllabusText || '',
+      subject_name: subjectName || '',
+    },
+    timeoutMs: Math.max(AI_TIMEOUT_MS, 120000),
   })
 }

@@ -35,10 +35,11 @@ async def generate_drill(
     num_questions: int = 5,
     syllabus_text: str = "",
     subject_name: str = "",
+    has_pyq: bool = True,
 ) -> list[QuizQuestion]:
-    """Generate a 5-question exam drill grounded in notes/PYQs and Tavily search."""
+    """Generate a 5-question exam drill grounded in notes/PYQs, syllabus, and Tavily search."""
     retrieved = list(chunks) if chunks is not None else []
-    if chunks is None and retriever is not None:
+    if chunks is None and retriever is not None and has_pyq:
         retrieved = await retriever.search(
             query=topic or "key exam concepts and past year questions",
             user_id=user_id,
@@ -58,7 +59,7 @@ async def generate_drill(
         except Exception as exc:
             logger.warning("Quizmaster Tavily search skipped", error=str(exc))
 
-    if not retrieved and not web_results:
+    if not retrieved and not web_results and not syllabus_text.strip():
         return []
 
     if not settings.GEMINI_API_KEY:
@@ -84,6 +85,7 @@ async def generate_drill(
                         syllabus_text=syllabus_text,
                         subject_name=subject_name,
                         web_results=web_results,
+                        has_pyq=has_pyq,
                     )
                 ),
             ]

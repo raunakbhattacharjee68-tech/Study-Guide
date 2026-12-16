@@ -1,16 +1,26 @@
-"""Summarizer agent: turns the session Mistake Log into a 1-page cheat sheet."""
+"""Summarizer agent: session Mistake Log cheat sheets & per-PDF summaries / formula sheets."""
 
 from collections import defaultdict
-from typing import Any
+from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
+from qdrant_client import models
 
-from app.agents.summarizer.prompts import SUMMARIZER_SYSTEM_PROMPT, build_hooks_prompt
+from app.agents.summarizer.prompts import (
+    MERGE_BATCHES_SYSTEM_PROMPT,
+    PDF_FORMULAS_SYSTEM_PROMPT,
+    PDF_SUMMARY_SYSTEM_PROMPT,
+    SUMMARIZER_SYSTEM_PROMPT,
+    build_document_chunks_prompt,
+    build_hooks_prompt,
+)
 from app.core.config import settings
 from app.schemas.agent import MistakeEntry, SummarizerLLMOutput
 
 DEFAULT_MAX_CHEAT_SHEET_ITEMS = 8
+MAX_SINGLE_PASS_CHARS = 12_000
+BATCH_TARGET_CHARS = 10_000
 
 
 def _normalize_entries(
@@ -119,4 +129,271 @@ async def run_summarizer_agent(
         "included_mistakes": len(selected),
         "overflow_count": overflow_count,
         "topics": topics,
+    }
+
+
+async def _scroll_chunks_with_filter(
+    qdrant: Any,
+    scroll_filter: models.Filter,
+    limit: int = 256,
+) -> list[dict[str, Any]]:
+    """Scroll all matching chunks from Qdrant and return their payload dicts."""
+    if qdrant is None or not hasattr(qdrant, "scroll"):
+        return []
+
+    collected: list[dict[str, Any]] = []
+    offset: Any = None
+    while True:
+        points, next_offset = await qdrant.scroll(
+            collection_name=settings.QDRANT_COLLECTION,
+            scroll_filter=scroll_filter,
+            limit=limit,
+            offset=offset,
+            with_payload=True,
+            with_vectors=False,
+        )
+        for point in points or []:
+            payload = getattr(point, "payload", None) or {}
+            if payload.get("text"):
+                collected.append(dict(payload))
+        if next_offset is None or not points:
+            break
+        offset = next_offset
+    return collected
+
+
+async def fetch_document_chunks(
+    qdrant: Any,
+    *,
+    user_id: str,
+    course_id: str,
+    file_hash: str = "",
+    document_id: str = "",
+) -> list[dict[str, Any]]:
+    """Fetch all indexed chunks for a single PDF in page order."""
+    base_conditions = [
+        models.FieldCondition(key="user_id", match=models.MatchValue(value=user_id)),
+        models.FieldCondition(key="course_id", match=models.MatchValue(value=course_id)),
+    ]
+
+    chunks: list[dict[str, Any]] = []
+    if file_hash:
+        chunks = await _scroll_chunks_with_filter(
+            qdrant,
+            models.Filter(
+                must=[
+                    *base_conditions,
+                    models.FieldCondition(
+                        key="file_hash", match=models.MatchValue(value=file_hash)
+                    ),
+                ]
+            ),
+        )
+
+    if not chunks and document_id:
+        chunks = await _scroll_chunks_with_filter(
+            qdrant,
+            models.Filter(
+                must=[
+                    *base_conditions,
+                    models.FieldCondition(
+                        key="document_id", match=models.MatchValue(value=document_id)
+                    ),
+                ]
+            ),
+        )
+
+    chunks.sort(
+        key=lambda c: (
+            int(c.get("page_number") or 0),
+            str(c.get("section") or ""),
+        )
+    )
+    return chunks
+
+
+def _batch_chunks(
+    chunks: list[dict[str, Any]], max_chars: int = BATCH_TARGET_CHARS
+) -> list[list[dict[str, Any]]]:
+    batches: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
+    current_len = 0
+    for chunk in chunks:
+        text_len = len(str(chunk.get("text") or ""))
+        if current and current_len + text_len > max_chars:
+            batches.append(current)
+            current = [chunk]
+            current_len = text_len
+        else:
+            current.append(chunk)
+            current_len += text_len
+    if current:
+        batches.append(current)
+    return batches
+
+
+def _extract_llm_text(response: Any) -> str:
+    content = getattr(response, "content", response)
+    if isinstance(content, list):
+        parts = [
+            item.get("text", "") if isinstance(item, dict) else str(item)
+            for item in content
+        ]
+        return "".join(parts).strip()
+    return str(content or "").strip()
+
+
+async def _summarize_single_document(
+    llm: Any,
+    *,
+    doc_title: str,
+    chunks: list[dict[str, Any]],
+    mode: Literal["summary", "formulas"],
+    syllabus_text: str = "",
+    subject_name: str = "",
+) -> str:
+    if not chunks:
+        return "_No indexed text chunks were found for this PDF._"
+
+    system_prompt = (
+        PDF_FORMULAS_SYSTEM_PROMPT if mode == "formulas" else PDF_SUMMARY_SYSTEM_PROMPT
+    )
+    total_chars = sum(len(str(c.get("text") or "")) for c in chunks)
+
+    if total_chars <= MAX_SINGLE_PASS_CHARS:
+        user_prompt = build_document_chunks_prompt(
+            doc_title,
+            chunks,
+            mode=mode,
+            syllabus_text=syllabus_text,
+            subject_name=subject_name,
+        )
+        reply = await llm.ainvoke(
+            [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
+        )
+        return _extract_llm_text(reply)
+
+    # Map-reduce for large PDFs so later pages are never truncated
+    batches = _batch_chunks(chunks, max_chars=BATCH_TARGET_CHARS)
+    partials: list[str] = []
+    for batch in batches:
+        user_prompt = build_document_chunks_prompt(
+            doc_title,
+            batch,
+            mode=mode,
+            syllabus_text=syllabus_text,
+            subject_name=subject_name,
+        )
+        reply = await llm.ainvoke(
+            [SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]
+        )
+        text = _extract_llm_text(reply)
+        if text:
+            partials.append(text)
+
+    if len(partials) <= 1:
+        return partials[0] if partials else "_No content generated for this PDF._"
+
+    mode_label = "formula sheet" if mode == "formulas" else "summary"
+    merge_system = MERGE_BATCHES_SYSTEM_PROMPT.format(
+        mode_label=mode_label, doc_title=doc_title
+    )
+    merge_body = "\n\n---\n\n".join(
+        f"Part {idx}:\n{part}" for idx, part in enumerate(partials, start=1)
+    )
+    merged = await llm.ainvoke(
+        [SystemMessage(content=merge_system), HumanMessage(content=merge_body)]
+    )
+    return _extract_llm_text(merged)
+
+
+async def summarize_documents(
+    user_id: str,
+    course_id: str,
+    documents: list[dict[str, Any]],
+    mode: Literal["summary", "formulas"] = "summary",
+    qdrant: Any | None = None,
+    chunks_by_doc: dict[str, list[dict[str, Any]]] | None = None,
+    syllabus_text: str = "",
+    subject_name: str = "",
+) -> dict[str, Any]:
+    """Generate a clearly labeled per-PDF summary or LaTeX formula sheet."""
+    if not documents:
+        return {
+            "markdown": "No PDFs were selected.",
+            "mode": mode,
+            "documents_processed": [],
+            "chunk_count": 0,
+        }
+
+    if not settings.GEMINI_API_KEY:
+        raise RuntimeError("Set GEMINI_API_KEY before calling the summarizer.")
+
+    llm = ChatGoogleGenerativeAI(
+        model=settings.GEMINI_MODEL,
+        google_api_key=settings.GEMINI_API_KEY,
+        temperature=0.2,
+    )
+
+    heading_suffix = "Formula Sheet" if mode == "formulas" else "PDF Summary"
+    top_heading = (
+        f"# {subject_name.strip()} — {heading_suffix}"
+        if subject_name.strip()
+        else f"# {heading_suffix}"
+    )
+
+    sections: list[str] = [top_heading]
+    processed: list[dict[str, Any]] = []
+    total_chunks = 0
+
+    for doc in documents:
+        doc_id = str(doc.get("document_id") or "").strip()
+        file_hash = str(doc.get("file_hash") or "").strip()
+        title = str(doc.get("title") or doc_id or "Untitled PDF").strip()
+
+        if chunks_by_doc is not None:
+            chunks = list(
+                chunks_by_doc.get(doc_id)
+                or chunks_by_doc.get(file_hash)
+                or chunks_by_doc.get(title)
+                or []
+            )
+            chunks.sort(
+                key=lambda c: (
+                    int(c.get("page_number") or 0),
+                    str(c.get("section") or ""),
+                )
+            )
+        else:
+            chunks = await fetch_document_chunks(
+                qdrant,
+                user_id=user_id,
+                course_id=course_id,
+                file_hash=file_hash,
+                document_id=doc_id,
+            )
+
+        total_chunks += len(chunks)
+        body = await _summarize_single_document(
+            llm,
+            doc_title=title,
+            chunks=chunks,
+            mode=mode,
+            syllabus_text=syllabus_text,
+            subject_name=subject_name,
+        )
+        sections.append(f"## {title}\n\n{body}")
+        processed.append(
+            {
+                "document_id": doc_id,
+                "title": title,
+                "chunk_count": len(chunks),
+            }
+        )
+
+    return {
+        "markdown": "\n\n".join(sections).strip(),
+        "mode": mode,
+        "documents_processed": processed,
+        "chunk_count": total_chunks,
     }

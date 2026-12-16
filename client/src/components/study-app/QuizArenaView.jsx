@@ -41,14 +41,21 @@ export default function QuizArenaView({
         </div>
 
         <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {readiness && !readiness.mode2Ready && (
+          {readiness && !readiness.hasSyllabus ? (
             <div className="alert-box alert-box--warn">
               <span>
-                Upload at least one Lecture Notes PDF and one PYQ PDF for{' '}
-                <b>{currentSubject.name}</b> in Materials &amp; Syllabus to generate AI quizzes.
+                Add a text syllabus for <b>{currentSubject.name}</b> in Materials &amp; Syllabus to
+                generate AI quizzes.
               </span>
             </div>
-          )}
+          ) : readiness && !readiness.hasPyq ? (
+            <div className="alert-box alert-box--warn">
+              <span>
+                No PYQs uploaded for <b>{currentSubject.name}</b> yet — quizzes will be generated
+                from your syllabus without PYQ priority.
+              </span>
+            </div>
+          ) : null}
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <input

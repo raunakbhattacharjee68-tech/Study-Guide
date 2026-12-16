@@ -281,3 +281,91 @@ async def test_quizmaster_uses_tavily_web_references_to_generate_questions(
     assert len(drill) == 1
     assert "Tavily Web References" in captured_prompts[0]
     assert "Bloom Filter Overview" in captured_prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_quizmaster_generates_from_syllabus_only_when_no_pyqs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_prompts: list[str] = []
+
+    async def fake_tavily(query: str, max_results: int = 4):
+        return []
+
+    def _payload(schema: Any, msgs: Any) -> dict[str, Any]:
+        captured_prompts.append(msgs[-1].content)
+        return {
+            "questions": [
+                QuizQuestion(
+                    question_id="q1",
+                    topic="Processes",
+                    question="Explain the difference between a process and a thread.",
+                    expected_answer="A process has its own address space; threads share one.",
+                    source_citation="[Syllabus]",
+                ).model_dump()
+            ]
+        }
+
+    class _ExplodingRetriever:
+        async def search(self, *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+            raise AssertionError("retriever.search should not be called in syllabus-only mode")
+
+    monkeypatch.setattr(quizmaster_mod, "tavily_search", fake_tavily)
+    _patch_gemini(monkeypatch, quizmaster_mod, _payload)
+
+    drill = await generate_drill(
+        "u1",
+        "c1",
+        topic="",
+        retriever=_ExplodingRetriever(),
+        num_questions=1,
+        syllabus_text="Unit 1: Processes and Threads\nUnit 2: Deadlocks",
+        subject_name="Operating Systems",
+        has_pyq=False,
+    )
+
+    assert len(drill) == 1
+    assert drill[0].source_citation == "[Syllabus]"
+    assert "Syllabus-only" in captured_prompts[0]
+    assert "Unit 1: Processes and Threads" in captured_prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_quiz_arena_graph_skips_priority_when_no_pyqs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_tavily(query: str, max_results: int = 4):
+        return []
+
+    def _payload(schema: Any, msgs: Any) -> dict[str, Any]:
+        return {
+            "questions": [
+                QuizQuestion(
+                    question_id="q1",
+                    topic="Normalization",
+                    question="What is 3NF?",
+                    expected_answer="No transitive dependencies on non-prime attributes.",
+                    source_citation="[Syllabus]",
+                ).model_dump()
+            ]
+        }
+
+    monkeypatch.setattr(quizmaster_mod, "tavily_search", fake_tavily)
+    _patch_gemini(monkeypatch, quizmaster_mod, _payload)
+
+    out = await quiz_arena_graph.ainvoke(
+        {
+            "user_id": "u3",
+            "course_id": "c3",
+            "action": "generate",
+            "has_pyq": False,
+            "num_questions": 1,
+            "syllabus_text": "Unit 1: Normalization (1NF, 2NF, 3NF, BCNF)",
+            "subject_name": "DBMS",
+        },
+        context=QuizArenaContext(retriever=_DummyRetriever([])),
+    )
+
+    assert out["ranked_topics"] == []
+    assert len(out["questions"]) == 1
+    assert out["questions"][0].topic == "Normalization"

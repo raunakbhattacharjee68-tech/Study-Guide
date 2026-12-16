@@ -18,6 +18,7 @@ import quizRoutes from './routes/quizzes.js'
 import masteryRoutes from './routes/mastery.js'
 import sessionRoutes from './routes/sessions.js'
 import ingestionRoutes from './routes/ingestion.js'
+import summaryRoutes from './routes/summaries.js'
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
 const serverRoot = path.resolve(serverDirectory, '..')
@@ -57,6 +58,7 @@ app.use('/api/quizzes', authMiddleware, quizRoutes)
 app.use('/api/mastery', authMiddleware, masteryRoutes)
 app.use('/api/sessions', authMiddleware, sessionRoutes)
 app.use('/api/ingestion', authMiddleware, ingestionRoutes)
+app.use('/api/summaries', authMiddleware, summaryRoutes)
 
 // Error handling
 app.use(notFound)

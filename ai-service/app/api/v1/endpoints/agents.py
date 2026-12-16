@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -10,8 +10,9 @@ from app.agents.quizmaster.agent import (
     persist_quiz_results,
 )
 from app.agents.skeptic.agent import run_skeptic_agent
-from app.agents.summarizer.agent import run_summarizer_agent
-from app.core.dependencies import get_retriever
+from app.agents.summarizer.agent import run_summarizer_agent, summarize_documents
+from app.api.v1.endpoints.ingestion import resolve_course_readiness
+from app.core.dependencies import get_qdrant, get_retriever
 from app.graphs.study_room.graph import GraphContext, study_room_graph
 from app.graphs.study_room.state import session_store
 from app.retrieval.hybrid import HybridRetriever
@@ -228,6 +229,10 @@ async def quizmaster_agent(
 
         topic = str(ctx.get("topic") or request.message or "")
         num_questions = int(ctx.get("num_questions", 5))
+        has_pyq = ctx.get("has_pyq")
+        if has_pyq is None:
+            readiness = await resolve_course_readiness(request.user_id, request.course_id)
+            has_pyq = bool(readiness.get("has_pyq"))
         questions = await generate_drill(
             user_id=request.user_id,
             course_id=request.course_id,
@@ -236,6 +241,7 @@ async def quizmaster_agent(
             num_questions=num_questions,
             syllabus_text=str(ctx.get("syllabus_text", "")),
             subject_name=str(ctx.get("subject_name", "")),
+            has_pyq=bool(has_pyq),
         )
         return {
             "agent": "quizmaster",
@@ -262,6 +268,56 @@ async def summarizer_agent(request: AgentRequest) -> LegacyAgentResponse:
         agent="summarizer",
         response=result["cheat_sheet_markdown"],
         confidence=1.0,
+    )
+
+
+class DocumentTarget(BaseModel):
+    document_id: str = ""
+    file_hash: str = ""
+    title: str = ""
+
+
+class DocumentSummaryRequest(BaseModel):
+    user_id: str
+    course_id: str
+    mode: Literal["summary", "formulas"] = "summary"
+    documents: list[DocumentTarget] = Field(min_length=1)
+    syllabus_text: str = ""
+    subject_name: str = ""
+
+
+class DocumentSummaryResponse(BaseModel):
+    agent: str = "summarizer"
+    mode: Literal["summary", "formulas"]
+    markdown: str
+    documents_processed: list[dict[str, Any]] = Field(default_factory=list)
+    chunk_count: int = 0
+
+
+@router.post("/summarizer/documents", response_model=DocumentSummaryResponse)
+async def summarizer_documents_agent(
+    request: DocumentSummaryRequest,
+    qdrant: Any = Depends(get_qdrant),
+) -> DocumentSummaryResponse:
+    try:
+        result = await summarize_documents(
+            user_id=request.user_id,
+            course_id=request.course_id,
+            documents=[doc.model_dump() for doc in request.documents],
+            mode=request.mode,
+            qdrant=qdrant,
+            syllabus_text=request.syllabus_text,
+            subject_name=request.subject_name,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    return DocumentSummaryResponse(
+        agent="summarizer",
+        mode=result["mode"],
+        markdown=result["markdown"],
+        documents_processed=result["documents_processed"],
+        chunk_count=result["chunk_count"],
     )
 
 

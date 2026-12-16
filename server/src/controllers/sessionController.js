@@ -17,9 +17,9 @@ export async function createSession(req, res, next) {
         readiness,
       })
     }
-    if (req.body.mode === 'quiz_arena' && !readiness.mode2Ready) {
+    if (req.body.mode === 'quiz_arena' && !readiness.hasSyllabus) {
       return res.status(400).json({
-        error: 'Add a text syllabus to this subject, upload at least one note, and upload at least one PYQ before starting Exam & Quiz Arena.',
+        error: 'Add a text syllabus to this subject before starting Exam & Quiz Arena.',
         readiness,
       })
     }

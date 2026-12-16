@@ -76,9 +76,9 @@ export async function getPrerequisiteGraph(req, res, next) {
 export async function getExamPriority(req, res, next) {
   try {
     const readiness = await getCourseDocumentReadiness(req.userId, req.params.courseId)
-    if (!readiness.mode2Ready) {
+    if (!readiness.hasPyq) {
       return res.status(400).json({
-        error: 'Add a text syllabus to this subject, upload at least one note, and upload at least one PYQ before using Exam & Quiz Arena.',
+        error: 'Upload at least one PYQ before using Exam Priority.',
         readiness,
       })
     }

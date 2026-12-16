@@ -12,9 +12,9 @@ export async function createQuiz(req, res, next) {
     }
 
     const readiness = await getCourseDocumentReadiness(req.userId, req.body.courseId)
-    if (!readiness.mode2Ready) {
+    if (!readiness.hasSyllabus) {
       return res.status(400).json({
-        error: 'Add a text syllabus to this subject, upload at least one note, and upload at least one PYQ before starting Exam & Quiz Arena.',
+        error: 'Add a text syllabus to this subject before generating a quiz.',
         readiness,
       })
     }
@@ -29,6 +29,7 @@ export async function createQuiz(req, res, next) {
       numQuestions,
       syllabusText: subject.syllabusText || '',
       subjectName: subject.name || '',
+      hasPyq: readiness.hasPyq,
     })
 
     const mappedQuestions = (drill.questions || []).map((q, idx) => ({

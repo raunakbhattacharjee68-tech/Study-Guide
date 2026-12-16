@@ -13,6 +13,7 @@ from app.agents.quizmaster.agent import (
     grade_drill,
     persist_quiz_results,
 )
+from app.api.v1.endpoints.ingestion import resolve_course_readiness
 from app.graphs.quiz_arena.state import QuizArenaState
 from app.retrieval.hybrid import HybridRetriever
 
@@ -27,6 +28,14 @@ def _entry_branch(state: QuizArenaState) -> str:
 
 
 async def rank_node(state: QuizArenaState) -> dict[str, Any]:
+    has_pyq = state.get("has_pyq")
+    if has_pyq is None and state.get("topic_stats") is None:
+        readiness = await resolve_course_readiness(state["user_id"], state["course_id"])
+        has_pyq = bool(readiness.get("has_pyq"))
+
+    if has_pyq is False:
+        return {"ranked_topics": [], "topic": state.get("topic", ""), "has_pyq": False}
+
     ranked = await run_pyq_ranker(
         user_id=state["user_id"],
         course_id=state["course_id"],
@@ -34,7 +43,7 @@ async def rank_node(state: QuizArenaState) -> dict[str, Any]:
         adjacency_list=state.get("adjacency_list"),
     )
     selected_topic = state.get("topic") or (ranked[0].topic_name if ranked else "")
-    return {"ranked_topics": ranked, "topic": selected_topic}
+    return {"ranked_topics": ranked, "topic": selected_topic, "has_pyq": True}
 
 
 async def generate_node(
@@ -46,6 +55,9 @@ async def generate_node(
         topic=state.get("topic", ""),
         retriever=runtime.context.retriever,
         num_questions=int(state.get("num_questions", 5)),
+        syllabus_text=state.get("syllabus_text", ""),
+        subject_name=state.get("subject_name", ""),
+        has_pyq=state.get("has_pyq", True),
     )
     return {"questions": questions}
 

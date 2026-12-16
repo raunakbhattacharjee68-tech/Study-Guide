@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   forwardPdf,
+  generateDocumentSummary,
   generateQuizDrill,
   getExamPriority,
   gradeQuizDrill,
@@ -112,5 +113,36 @@ describe('aiProxyService', () => {
     await expect(
       forwardPdf({ kind: 'syllabus', courseId: 'c1', userId: 'u1', file })
     ).rejects.toThrow(/Unknown upload kind: syllabus/)
+  })
+
+  it('calls Summarizer documents endpoint for PDF summaries and formula sheets', async () => {
+    const fetchMock = mockJsonFetch({
+      agent: 'summarizer',
+      mode: 'formulas',
+      markdown: '# Formula Sheet',
+      documents_processed: [{ document_id: 'lec1', title: 'lec1.pdf', chunk_count: 4 }],
+      chunk_count: 4,
+    })
+
+    const res = await generateDocumentSummary({
+      userId: 'u1',
+      courseId: 'c1',
+      mode: 'formulas',
+      documents: [{ document_id: 'lec1', file_hash: 'abc', title: 'lec1.pdf' }],
+      syllabusText: 'Unit 1',
+      subjectName: 'Algorithms',
+    })
+
+    expect(res.markdown).toBe('# Formula Sheet')
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/agents\/summarizer\/documents$/)
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body).toEqual({
+      user_id: 'u1',
+      course_id: 'c1',
+      mode: 'formulas',
+      documents: [{ document_id: 'lec1', file_hash: 'abc', title: 'lec1.pdf' }],
+      syllabus_text: 'Unit 1',
+      subject_name: 'Algorithms',
+    })
   })
 })

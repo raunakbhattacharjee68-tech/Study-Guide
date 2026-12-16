@@ -14,6 +14,11 @@ export const MODE_META = {
     subtitle: 'Edit this subject’s plain-text syllabus and upload Lecture Notes and PYQ PDFs separately.',
     number: '03',
   },
+  summaries: {
+    title: 'Summaries & Formulas',
+    subtitle: 'Select uploaded PDFs to generate structured per-PDF summaries or LaTeX formula sheets.',
+    number: '04',
+  },
 }
 
 /**

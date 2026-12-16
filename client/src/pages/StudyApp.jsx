@@ -7,6 +7,7 @@ import WorkspaceHeader from '../components/study-app/WorkspaceHeader'
 import StudyRoomView from '../components/study-app/StudyRoomView'
 import QuizArenaView from '../components/study-app/QuizArenaView'
 import MaterialsView from '../components/study-app/MaterialsView'
+import SummariesView from '../components/study-app/SummariesView'
 import { MODE_META } from '../components/study-app/studyUtils'
 
 export default function StudyApp() {
@@ -74,6 +75,28 @@ export default function StudyApp() {
           syllabusTopics={ws.syllabusTopics}
           quizzes={ws.quizzes}
           onSelectQuiz={ws.selectPastQuiz}
+        />
+      )
+    }
+
+    if (ws.mode === 'summaries') {
+      return (
+        <SummariesView
+          currentSubject={ws.currentSubject}
+          documents={ws.documents}
+          summaries={ws.summaries}
+          activeSummary={ws.activeSummary}
+          onSelectSummary={ws.setActiveSummary}
+          selectedDocIds={ws.selectedSummaryDocIds}
+          onToggleDocId={ws.toggleSummaryDocId}
+          onSelectAllDocs={ws.selectAllSummaryDocs}
+          onClearDocs={ws.clearSummaryDocs}
+          summaryMode={ws.summaryMode}
+          onChangeSummaryMode={ws.setSummaryMode}
+          generatingSummary={ws.generatingSummary}
+          onGenerateSummary={ws.handleGenerateSummary}
+          onDeleteSummary={ws.handleDeleteSummary}
+          onOpenMaterials={() => ws.setMode('materials')}
         />
       )
     }

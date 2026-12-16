@@ -61,7 +61,7 @@ courseSchema.index(
   { userId: 1, code: 1 },
   {
     unique: true,
-    partialFilterExpression: { code: { $type: 'string', $ne: '' } },
+    partialFilterExpression: { code: { $type: 'string', $gt: '' } },
   }
 )
 
